@@ -45,7 +45,7 @@
       <p class="eyebrow">Quick start</p>
       <h2>From phantom to mask</h2>
       <p>From the workspace root, install the command with Rust 1.99 or later. Choose fresh filenames for each run. Existing files are protected.</p>
-      <p><a href={repo + '/blob/main/INSTALL.md'}>Package installation guide ↗</a></p>
+      <p><a href="#install">Package installation guide ↓</a></p>
     </div>
     <pre><code><span># Install from source</span>
 cargo install --locked --path mri
@@ -76,8 +76,22 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
       <p>Choose the wrapper for a complete workflow or depend on individual crates.</p></div>
     <dl>
       {#each crates as [name, description]}
-        <div><dt><a href={repo + '/tree/main/' + name}>{name} ↗</a></dt><dd>{description}</dd></div>
+        <div><dt><strong>{name}</strong></dt><dd>{description}</dd></div>
       {/each}
+    </dl>
+  </section>
+  <section id="install">
+    <div>
+      <p class="eyebrow">Installation</p>
+      <h2>Package channels</h2>
+      <p>Use the source checkout for now. These short commands require a published package and the corresponding repository or feed.</p>
+    </div>
+    <dl>
+      <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> requires a crates.io release.</dd></div>
+      <div><dt><strong>Homebrew</strong></dt><dd><code>brew install mri</code> after adding the project tap.</dd></div>
+      <div><dt><strong>Chocolatey</strong></dt><dd><code>choco install mri</code> from a feed with the Windows x64 package.</dd></div>
+      <div><dt><strong>Scoop</strong></dt><dd><code>scoop install mri</code> after adding the project bucket.</dd></div>
+      <div><dt><strong>APT</strong></dt><dd><code>sudo apt install mri</code> after configuring the signed Debian repository.</dd></div>
     </dl>
   </section>
   <section>
