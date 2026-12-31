@@ -48,6 +48,8 @@
       <p><a href="#install">Package installation guide ↓</a></p>
     </div>
     <pre><code><span># Install from source</span>
+git clone https://github.com/mri-rust/mri-rust.git
+cd mri-rust
 cargo install --locked --path mri
 mri fake --help
 
@@ -76,7 +78,7 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
       <p>Choose the wrapper for a complete workflow or depend on individual crates.</p></div>
     <dl>
       {#each crates as [name, description]}
-        <div><dt><strong>{name}</strong></dt><dd>{description}</dd></div>
+        <div><dt><a href={repo + '/tree/main/' + name}>{name} ↗</a></dt><dd>{description}</dd></div>
       {/each}
     </dl>
   </section>
@@ -84,7 +86,7 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
     <div>
       <p class="eyebrow">Installation</p>
       <h2>Package channels</h2>
-      <p>Use the source checkout for now. These short commands require a published package and the corresponding repository or feed.</p>
+      <p>Use the <a href={repo + '/blob/main/INSTALL.md'}>source installation guide</a> for now. These short commands require a published package and the corresponding repository or feed.</p>
     </div>
     <dl>
       <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> requires a crates.io release.</dd></div>
