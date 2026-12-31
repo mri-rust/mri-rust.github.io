@@ -44,13 +44,11 @@
     <div>
       <p class="eyebrow">Quick start</p>
       <h2>From phantom to mask</h2>
-      <p>From the workspace root, install the command with Rust 1.99 or later. Choose fresh filenames for each run. Existing files are protected.</p>
+      <p>Install the command from crates.io with Rust 1.99 or later. Choose fresh filenames for each run. Existing files are protected.</p>
       <p><a href="#install">Package installation guide ↓</a></p>
     </div>
-    <pre><code><span># Install from source</span>
-git clone https://github.com/mri-rust/mri-rust.git
-cd mri-rust
-cargo install --locked --path mri
+    <pre><code><span># Install from crates.io</span>
+cargo install mri
 mri fake --help
 
 <span># Recreate the viewer’s volume</span>
@@ -65,10 +63,10 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
     <div>
       <p class="eyebrow">Library</p>
       <h2>Build a pipeline</h2>
-      <p>In a sibling crate, add <code>mri</code> as a path dependency. Enable <code>fake</code>, <code>process</code>, and <code>nifti</code> for this example.</p>
+      <p>Add <code>mri</code> to your Rust project. Enable <code>fake</code>, <code>process</code>, and <code>nifti</code> for this example.</p>
     </div>
     <div class="code">
-      <pre><code>cargo add --path ../mri --no-default-features \
+      <pre><code>cargo add mri --no-default-features \
   --features fake,process,nifti</code></pre>
       <pre><code>{example}</code></pre>
     </div>
@@ -86,10 +84,10 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
     <div>
       <p class="eyebrow">Installation</p>
       <h2>Package channels</h2>
-      <p>Use the <a href={repo + '/blob/main/INSTALL.md'}>source installation guide</a> for now. These short commands require a published package and the corresponding repository or feed.</p>
+      <p>Cargo is available now. Other channels require a separate release. See the <a href={repo + '/blob/main/INSTALL.md'}>installation guide</a> for setup.</p>
     </div>
     <dl>
-      <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> requires a crates.io release.</dd></div>
+      <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> installs the <a href="https://crates.io/crates/mri">published crate</a>.</dd></div>
       <div><dt><strong>Homebrew</strong></dt><dd><code>brew install mri</code> after adding the project tap.</dd></div>
       <div><dt><strong>Chocolatey</strong></dt><dd><code>choco install mri</code> from a feed with the Windows x64 package.</dd></div>
       <div><dt><strong>Scoop</strong></dt><dd><code>scoop install mri</code> after adding the project bucket.</dd></div>
