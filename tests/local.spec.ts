@@ -12,6 +12,10 @@ async function ready(page: Page) {
   // Firefox can request the static site icon after first paint.
   await page.waitForLoadState('networkidle');
 }
+test.afterEach(async ({page}) => {
+  expect(await page.pageErrors()).toEqual([]);
+});
+
 for (const ext of ['nii', 'nii.gz']) {
   test('local ' + ext + ' keeps the flipped landmark private and correctly oriented', async ({page, context}) => {
     await ready(page);
@@ -78,4 +82,94 @@ test('reject oversized files before reading their contents', async ({page}, test
   await expect(page.getByRole('alert')).toHaveText('Choose a file of 64 MiB or less.');
   await expect(picker(page)).toHaveValue('');
   await expect(output(page).last()).toHaveText('97.69');
+});
+
+test('tilted grids keep native planes, full RAS coordinates and independent contrast offline', async ({page,context}) => {
+  await ready(page);
+  const requests: string[] = [];
+  context.on('request', request => {
+    if (!request.url().startsWith('blob:')) requests.push(request.url());
+  });
+  await context.setOffline(true);
+  await picker(page).setInputFiles('tests/fixtures/tilted.nii');
+  const k = button(page,'Native K view');
+  await expect(k).toBeVisible();
+  await expect(k.locator('.labels i')).toHaveText(['−i','+i','−j','+j']);
+  await expect(button(page,'Native J view').locator('.labels i')).toHaveText(['−i','+i','−k','+k']);
+  await expect(button(page,'Native I view').locator('.labels i')).toHaveText(['−j','+j','−k','+k']);
+  await expect(button(page,'Axial view')).toHaveCount(0);
+  await expect(output(page).nth(1)).toHaveText('6, 26, 13 mm');
+  await k.press('ArrowUp');
+  await k.press('ArrowUp');
+  await expect(output(page)).toHaveText(['4, 2, 3','14, 20, 13 mm','200']);
+  await button(page,'Native J view').press('ArrowRight');
+  await button(page,'Native I view').press('ArrowDown');
+  await expect(output(page).nth(1)).toHaveText('17, 24, 15 mm');
+  await button(page,'Native I view').press('ArrowUp');
+  await button(page,'Native J view').press('ArrowLeft');
+
+  const pixel = () => k.locator('canvas').evaluate(canvas =>
+    (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(4,2,1,1).data[0]);
+  expect(await pixel()).toBe(255);
+  const black = page.getByRole('spinbutton', {name:'Black'});
+  const white = page.getByRole('spinbutton', {name:'White'});
+  const apply = button(page,'Apply');
+  await expect(white).toHaveValue('200');
+  await black.fill('200');
+  await expect(apply).toBeDisabled();
+  await black.fill('');
+  await expect(apply).toBeDisabled();
+  await black.fill('0');
+  await white.fill('1e39');
+  await expect(apply).toBeDisabled();
+  await white.fill('400');
+  await apply.click();
+  await expect.poll(pixel).toBe(128);
+  await expect(output(page)).toHaveText(['4, 2, 3','14, 20, 13 mm','200']);
+  await button(page,'Show binary mask').click();
+  await expect(apply).toBeDisabled();
+  await expect.poll(pixel).toBe(255);
+  await button(page,'Show binary mask').click();
+  await expect.poll(pixel).toBe(128);
+  await button(page,'Auto').click();
+  await expect.poll(pixel).toBe(255);
+  await expect(white).toHaveValue('200');
+  await black.fill('-25');
+  await white.fill('875');
+  await apply.click();
+  await expect.poll(pixel).toBe(64);
+  await button(page,'Reset viewer').click();
+  await expect.poll(pixel).toBe(255);
+  await expect(white).toHaveValue('200');
+  await button(page,'Close file').click();
+  await expect(white).toHaveCount(0);
+  await expect(output(page).last()).toHaveText('97.69');
+  expect(requests).toEqual([]);
+});
+
+test('small tilts retain off-axis terms and constant data supports a manual window', async ({page}) => {
+  await ready(page);
+  await picker(page).setInputFiles('tests/fixtures/constant.nii');
+  const axial = button(page, 'Axial view');
+  await expect(output(page)).toHaveText(['4, 4, 3','19.997, 20.003, 6 mm','-10']);
+  const pixel = () => axial.locator('canvas').evaluate(c =>
+    (c as HTMLCanvasElement).getContext('2d')!.getImageData(4,3,1,1).data[0]);
+  await expect.poll(pixel).toBe(0);
+  await expect(button(page, 'Apply')).toBeDisabled();
+  await page.getByRole('spinbutton', {name:'Black'}).fill('-20');
+  await page.getByRole('spinbutton', {name:'White'}).fill('0');
+  await button(page, 'Apply').click();
+  await expect.poll(pixel).toBe(128);
+  await button(page, 'Auto').click();
+  await expect.poll(pixel).toBe(0);
+});
+
+test('shear and missing transforms do not acquire anatomical labels', async ({page}) => {
+  await ready(page);
+  for (const name of ['sheared', 'uncoded']) {
+    await picker(page).setInputFiles('tests/fixtures/' + name + '.nii');
+    await expect(page.getByRole('alert')).toContainText('valid qform or sform');
+    await expect(button(page,'Close file')).toHaveCount(0);
+    await expect(output(page).last()).toHaveText('97.69');
+  }
 });

@@ -4,6 +4,7 @@
   import { centre, coordinates, intensity, localPreview, phantom, planes, type Point, type Preview } from '../lib/phantom';
   import Decoder from '../lib/local.worker.ts?worker&inline';
   import Plane from './Plane.svelte';
+  import Contrast from './Contrast.svelte';
 
   let { point = $bindable(), mask = $bindable(), local = $bindable() }: {
     point: Point; mask: boolean; local: boolean;
@@ -15,11 +16,15 @@
   let failed = $state(false);
   let decoder = $state.raw<WebAssembly.Module>();
   let worker = $state.raw<Worker>();
+  let contrast = $state.raw<Uint8Array>();
+  let controls: Contrast | undefined = $state();
   const disabled = $derived(!volume || !!worker || (failed && !local));
   let message = $state('');
   let picker: HTMLInputElement;
 
   function reset() {
+    if (selected) controls?.reset();
+    contrast = undefined;
     point = centre(volume?.shape);
     zoom = 1;
     mask = false;
@@ -72,7 +77,7 @@
         active.terminate();
         worker = undefined;
         if (data.length === 1 && data[0] === 2) {
-          return reject('Use a finite, axis-aligned volume with known spatial units and up to 1,024 voxels per axis.');
+          return reject('Use a finite volume with a valid qform or sform, known units, no shear and up to 1,024 voxels per axis.');
         }
         try {
           selected = localPreview(data);
@@ -83,7 +88,7 @@
       const bytes = await file.arrayBuffer().then(buffer => new Uint8Array(buffer)).catch(() => undefined);
       if (worker !== active) return;
       if (!bytes) return reject(invalid);
-      active.postMessage({module:decoder, bytes}, [bytes.buffer]);
+      active.postMessage({module:decoder, prefix:new Uint8Array([0]), bytes}, [bytes.buffer]);
     } catch { reject(invalid); }
   }
 
@@ -129,14 +134,17 @@
     {#key volume}
       <div class="planes">
         {#each planes(volume) as plane}
-          <Plane {plane} {volume} bind:point {mask} {zoom} onerror={() => { closeLocal(); failed = true; }} />
+          <Plane {plane} {volume} bind:point {mask} {zoom} {contrast} onerror={() => { closeLocal(); failed = true; }} />
         {/each}
       </div>
+      {#if volume.range && decoder}
+        <Contrast bind:this={controls} {decoder} bytes={volume.bytes} range={volume.range} {mask} bind:contrast />
+      {/if}
     {/key}
     <figcaption>
       <output aria-label="Selected voxel">
         <span>Voxel <b>{point.join(', ')}</b></span>
-        <span>RAS <b>{coordinates(volume, point)} mm</b></span>
+        <span>RAS <b>{coordinates(volume, point, decoder)} mm</b></span>
         <span>Intensity <b>{intensity(volume, point)}</b></span>
       </output>
       <p id="viewer-keys">Select a point or use arrow keys. Page Up and Page Down change slices. Enter centres a view.</p>
@@ -152,7 +160,7 @@
       <span>Local preview · {volume?.shape.join(' × ')} · No upload</span>
     {:else}
       <button disabled={!decoder || !!worker} onclick={() => picker.click()}>Open local file</button>
-      <span>Axis-aligned 3D .nii or .nii.gz · Max 64 MiB · No upload</span>
+      <span>3D .nii or .nii.gz · Max 64 MiB · No upload</span>
     {/if}
   </div>
   {#if message}<p class="notice" role="alert">{message}</p>{/if}

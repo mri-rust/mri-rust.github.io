@@ -18,6 +18,9 @@ from the workspace root to regenerate `static/phantom.bin` from the seed-42
 phantom. Rust creates both display layers for this 128 × 128 × 41 volume.
 
 **Open local file** reads a 3D NIfTI-1 file in a disposable worker.
+Rust computes RAS coordinates from the full transform for anatomical
+and native views. Contrast changes run in a separate disposable worker
+and preserve the original scaled values and mask.
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
 that includes the WASI preview 1 target.
 
@@ -26,9 +29,11 @@ rustup target add wasm32-wasip1
 cargo xtask viewer
 ```
 
-The browser tests use two synthetic files generated with
-`mri fake --landmark --shape 8,8,6 -o marker.nii` and the same command
-with `-o marker.nii.gz`. Keep real scans out of the repository and tests.
+Regenerate the synthetic browser fixtures from the workspace root with
+`cargo run --locked -p mri-render --example viewer_fixtures -- target/fixtures`
+using an empty output directory. Compare the results with `tests/fixtures`.
+The tilted landmark at voxel (4, 2, 3) maps to RAS (14, 20, 13) mm.
+Keep real scans out of the repository and tests.
 
 The Playwright suite starts its own preview server. Stop any existing
 preview before running it. To test all three engines, install them with

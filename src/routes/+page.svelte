@@ -91,7 +91,8 @@ mri snapshot {source} sagittal.png \
     <section id="inspect">
       <div><p class="eyebrow">Local preview</p><h2>On this device</h2></div>
       <div>
-        <p>The Rust reader runs in your browser. It uses the full image range for grayscale and a normalized 0.5 threshold for the mask. The intensity readout shows the scaled voxel value.</p>
+        <p>Set Black and White, then choose Apply to adjust contrast in all three views. Auto restores the full image range. The intensity readout and the mask at normalized intensity 0.5 stay unchanged.</p>
+        <p>Tilted scans use native slices. The letter I, J or K identifies the fixed voxel axis. Indices increase to the right and down. RAS shows the selected voxel centre in millimetres.</p>
         <p>Close the file to return to the synthetic example. Local images are held in memory. This viewer has no clinical validation.</p>
       </div>
     </section>

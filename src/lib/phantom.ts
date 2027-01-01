@@ -1,3 +1,5 @@
+import { run } from './wasi';
+
 export type Point = [number, number, number];
 export type Preview = {
   shape: Point;
@@ -5,7 +7,9 @@ export type Preview = {
   // Source axes for right, anterior and superior, and their display signs.
   axes: Point;
   reverse: boolean[];
-  world?: number[][];
+  native?: boolean;
+  world?: number[];
+  range?: [number, number];
   bytes: Uint8Array;
 };
 
@@ -23,14 +27,19 @@ export function localPreview(data: Uint8Array): Preview {
   const info = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + length)));
   const bytes = data.subarray(4 + length);
   const [x,y,z] = info.shape;
-  if (bytes.length !== x*y*z*6) throw Error();
+  if (bytes.length !== x*y*z*6 || info.world.length !== 96 || info.range.length !== 2) throw Error();
   return {...info, bytes};
 }
 
-export function planes({axes,reverse}: Preview) {
-  function plane(name: string, labels: string, h: number, v: number, n: number) {
-    return {name, labels, across: axes[h], up: axes[v], normal: axes[n], flipX: reverse[h], flipY: reverse[v]};
+export function planes({axes,reverse,native}: Preview) {
+  function plane(name: string, labels: string | string[], h: number, v: number, n: number) {
+    return {name, labels, across: axes[h], up: axes[v], normal: axes[n], flipX: reverse[h], flipY: native || reverse[v]};
   }
+  if (native) return [
+    plane('Native K', ['−i','+i','−j','+j'], 0,1,2),
+    plane('Native J', ['−i','+i','−k','+k'], 0,2,1),
+    plane('Native I', ['−j','+j','−k','+k'], 1,2,0)
+  ];
   return [
     plane('Axial', 'LRAP', 0,1,2),
     plane('Coronal', 'LRSI', 0,2,1),
@@ -39,8 +48,16 @@ export function planes({axes,reverse}: Preview) {
 }
 export type Plane = ReturnType<typeof planes>[number];
 
-export function coordinates({ axes, world }: Preview, point: Point) {
-  return world ? world.map((values,i) => Number(values[point[axes[i]]].toFixed(3))).join(', ') : point.join(', ');
+export function coordinates({world}: Preview, point: Point, decoder?: WebAssembly.Module) {
+  if (!world) return point.join(', ');
+  if (!decoder) throw Error();
+  const request = new Uint8Array(7);
+  request[0] = 1;
+  const indices = new DataView(request.buffer);
+  point.forEach((index, i) => indices.setUint16(1 + 2*i, index, true));
+  const bytes = run(decoder, request, new Uint8Array(world));
+  const ras = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return [0,8,16].map(offset => Number(ras.getFloat64(offset, true).toFixed(3))).join(', ');
 }
 
 export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point) {
@@ -53,7 +70,7 @@ export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point) {
   return ((bytes[start + 2] + 256 * bytes[start + 3]) / 100).toFixed(2);
 }
 
-export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, mask: boolean) {
+export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, mask: boolean, contrast?: Uint8Array) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error();
   const { across, up, normal, flipX, flipY } = plane;
@@ -68,7 +85,7 @@ export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, 
   for (let row = 0; row < height; ++row) {
     let voxel = first + (flipY ? row : height-1-row) * stride[up];
     for (let col = 0; col < width; ++col, voxel += dx) {
-      const gray = bytes[step * voxel + Number(mask)];
+      const gray = contrast && !mask ? contrast[voxel] : bytes[step * voxel + Number(mask)];
       frame.data[pixel++] = gray;
       frame.data[pixel++] = gray;
       frame.data[pixel++] = gray;

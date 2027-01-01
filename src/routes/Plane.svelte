@@ -2,12 +2,13 @@
   import { RangeInput } from '@lilydesignsystem/svelte-headless';
   import { clamp, crop, paint, type Plane, type Point, type Preview } from '../lib/phantom';
 
-  let { plane, volume, point = $bindable(), mask, zoom, onerror }: {
+  let { plane, volume, point = $bindable(), mask, zoom, contrast, onerror }: {
     plane: Plane;
     volume: Preview;
     point: Point;
     mask: boolean;
     zoom: number;
+    contrast?: Uint8Array;
     onerror: () => void;
   } = $props();
 
@@ -26,7 +27,7 @@
   let canvas: HTMLCanvasElement;
 
   $effect(() => {
-    try { paint(canvas, volume, plane, slice, mask); }
+    try { paint(canvas, volume, plane, slice, mask, contrast); }
     catch { onerror(); }
   });
 
@@ -59,10 +60,10 @@
   }
 </script>
 
-<div class={['plane', { axial: name === 'Axial' }]}>
+<div class={['plane', { axial: name === 'Axial' || name === 'Native K' }]}>
   <div class="heading">
     <strong>{name}</strong>
-    <span>{'XYZ'[normal]} <b>{slice}</b> / {shape[normal] - 1}</span>
+    <span>{(volume.native ? 'IJK' : 'XYZ')[normal]} <b>{slice}</b> / {shape[normal] - 1}</span>
   </div>
   <button type="button" aria-label={name + ' view'} aria-describedby="viewer-keys"
     style:aspect-ratio={aspect} style:max-width={aspect * 360 + 'px'}
