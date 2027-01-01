@@ -1,0 +1,111 @@
+import { expect, test, type Page } from '@playwright/test';
+
+const view = (page: Page, name: string) => page.getByRole('button', { name: name + ' view', exact: true });
+const slider = (page: Page, name: string) => page.getByRole('slider', { name: name + ' slice' });
+
+async function selection(page: Page, xyz: number[], intensity?: string) {
+  const output = page.locator('#viewer output b');
+  await expect(output.nth(0)).toHaveText(xyz.join(', '));
+  await expect(output.nth(1)).toHaveText(xyz.join(', ') + ' mm');
+  if (intensity) await expect(output.nth(2)).toHaveText(intensity);
+  for (const [axis, name] of ['Sagittal', 'Coronal', 'Axial'].entries()) {
+    await expect(slider(page, name)).toHaveValue(String(xyz[axis]));
+  }
+}
+
+async function pixel(page: Page, name: string, x: number, y: number) {
+  return view(page,name).locator('canvas').evaluate((canvas, [x,y]) =>
+    (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(x,y,1,1).data[0], [x,y]);
+}
+
+test('all three planes show the same voxel with upward Y or Z', async ({ page }) => {
+  await page.goto('/');
+  await selection(page,[64,64,20],'97.69');
+  const axial = view(page,'Axial');
+  const bounds = (await axial.boundingBox())!;
+  await axial.click({ position: { x: bounds.width * 32.5 / 128, y: bounds.height * 31.5 / 128 } });
+  await selection(page,[32,96,20],'67.85');
+  const example = page.locator('#inspect pre');
+  await expect(example).toContainText('mri coords scan.nii.gz --voxel 32 96 20');
+  await expect(example).toContainText('--plane coronal --slice 96');
+  await expect(example).toContainText('--plane sagittal --slice 32');
+  expect(await pixel(page,'Axial',32,31)).toBe(173);
+  expect(await pixel(page,'Coronal',32,20)).toBe(173);
+  expect(await pixel(page,'Sagittal',96,20)).toBe(173);
+  await page.getByRole('button',{name:'Show binary mask'}).click();
+  await expect(example).toContainText('mri snapshot mask.nii.gz axial.png');
+  await expect(example).toContainText('--slice 20 --window 0 1');
+  expect(await pixel(page,'Coronal',32,20)).toBe(255);
+  expect(await pixel(page,'Axial',0,0)).toBe(0);
+  await selection(page,[32,96,20],'67.85');
+  await view(page,'Coronal').press('ArrowUp');
+  await view(page,'Sagittal').press('ArrowRight');
+  await axial.press('PageDown');
+  await selection(page,[32,97,20]);
+  await axial.press('Enter');
+  await selection(page,[64,64,20]);
+});
+
+test('dragging a magnified crosshair keeps the crop steady until release', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Zoom 2×' }).click();
+  const axial = view(page, 'Axial');
+  const rect = (await axial.boundingBox())!;
+  const canvas = axial.locator('canvas');
+  const before = (await canvas.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(rect.x + rect.width * 0.75, rect.y + rect.height * 0.25, { steps: 4 });
+  await selection(page,[80,80,20]);
+  expect((await canvas.boundingBox())!.x).toBeCloseTo(before.x, 1);
+  await page.mouse.up();
+  await expect.poll(async () => (await canvas.boundingBox())!.x).toBeLessThan(before.x);
+});
+
+test('sliders, arrows and zoom stay inside the first and last voxels', async ({ page }) => {
+  await page.goto('/');
+  for (const name of ['Axial','Coronal','Sagittal']) await slider(page,name).press('Home');
+  await view(page,'Sagittal').press('ArrowDown');
+  await view(page,'Axial').press('ArrowLeft');
+  await selection(page,[0,0,0],'2.27');
+  await page.getByRole('button',{name:'Zoom 4×'}).click();
+  const axial = view(page,'Axial');
+  const rect = (await axial.boundingBox())!;
+  const enlarged = (await axial.locator('canvas').boundingBox())!;
+  expect(enlarged.width / rect.width).toBeCloseTo(4, 3);
+  await axial.click({position:{x:rect.width*0.51,y:rect.height*0.49}});
+  await selection(page,[16,16,0]);
+  for (const name of ['Axial','Coronal','Sagittal']) await slider(page,name).press('End');
+  await view(page,'Coronal').press('ArrowUp');
+  await axial.press('PageUp');
+  await selection(page,[127,127,40],'3.23');
+  await page.getByRole('button',{name:'Reset viewer'}).click();
+  await selection(page,[64,64,20],'97.69');
+  await expect(page.getByRole('button',{name:'Zoom 1×'})).toHaveAttribute('aria-pressed','true');
+});
+
+test('a short fixture disables controls and can be retried', async ({ page }) => {
+  await page.route('**/phantom.bin',route => route.fulfill({body:'bad'}), {times:1});
+  await page.goto('/');
+  await expect(page.getByRole('alert')).toHaveText('Preview unavailable');
+  await expect(page.getByRole('button',{name:'Show binary mask'})).toBeDisabled();
+  await page.getByRole('button',{name:'Retry'}).click();
+  await selection(page,[64,64,20],'97.69');
+});
+
+test.describe('small touch screen', () => {
+  test.use({ viewport:{width:320,height:700}, hasTouch:true });
+  test('does not overflow and accepts taps in a secondary plane', async ({page}) => {
+    await page.goto('/');
+    await selection(page,[64,64,20]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    const coronal = view(page,'Coronal');
+    await coronal.scrollIntoViewIfNeeded();
+    const box = (await coronal.boundingBox())!;
+    await coronal.tap({position:{x:box.width*0.75,y:box.height*0.25}});
+    const point = (await page.locator('#viewer output b').first().innerText()).split(', ').map(Number);
+    expect(point[0]).toBeGreaterThan(90);
+    expect(point[1]).toBe(64);
+    expect(point[2]).toBeGreaterThan(28);
+  });
+});

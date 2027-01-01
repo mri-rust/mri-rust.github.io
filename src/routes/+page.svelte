@@ -1,13 +1,19 @@
 <script lang="ts">
   import { Header, Footer, NavigationMenu, SkipLink } from '@lilydesignsystem/svelte-headless';
   import Viewer from './Viewer.svelte';
+  import { centre } from '../lib/phantom';
   import './site.css';
+  let point = $state(centre());
+  let mask = $state(false);
+  const source = $derived(mask ? 'mask.nii.gz' : 'scan.nii.gz');
+  const high = $derived(mask ? 1 : 100);
   const repo = 'https://github.com/mri-rust/mri-rust';
   const crates = [
     ['mri','Use one import and choose which features to include.'],
-    ['mri-core','Store a 3-D grid of float32 intensities with spatial metadata.'],
+    ['mri-core','Store 3D volumes and 4D series with spatial metadata.'],
     ['mri-nifti','Read scaled intensities and write .nii or .nii.gz files.'],
-    ['mri-process','Measure the intensity range and mean, normalize values, or build a mask.'],
+    ['mri-process','Measure regions, normalize values, resample images, and build masks.'],
+    ['mri-render','Render slices, montages, and mask overlays as PNG images.'],
     ['mri-fake','Create a repeatable geometric phantom with seeded noise.'],
     ['mri-cli','Parse terminal arguments and run the image commands.']
   ];
@@ -35,10 +41,10 @@
     <div>
       <p class="eyebrow">Rust libraries &amp; CLI</p>
       <h1>Work with MRI<br/>images in Rust<span>.</span></h1>
-      <p class="intro">Read, write, and process 3D NIfTI volumes. Generate a synthetic image and explore it one slice at a time.</p>
+      <p class="intro">Read, write, and process NIfTI images. Explore a synthetic volume in three linked views and inspect each voxel’s intensity.</p>
       <div class="actions"><a class="primary" href="#start">Get started ↓</a><a href="#library">Rust example →</a></div>
     </div>
-    <Viewer />
+    <Viewer bind:point bind:mask />
   </section>
   <section id="start">
     <div>
@@ -59,6 +65,26 @@ mri info scan.nii.gz
 mri normalize scan.nii.gz scaled.nii
 mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
   </section>
+  <section id="inspect">
+    <div>
+      <p class="eyebrow">Development branch</p>
+      <h2>Recreate your selection</h2>
+      <p>Move the crosshair in the <a href="#viewer">viewer</a> to update these commands.
+        Use the <a href={repo + '/blob/main/INSTALL.md#directly-from-github'}>GitHub build</a> and the synthetic scan from the quick start.</p>
+      <p>On this phantom, one step along X, Y, or Z moves 1 mm right, anterior, or superior (RAS).
+        Mask mode keeps the original intensity in the readout.</p>
+    </div>
+    <pre><code><span># Zero-based voxel indices</span>
+mri coords scan.nii.gz --voxel {point.join(' ')}
+
+<span># Export the three slices without crosshairs</span>
+mri snapshot {source} axial.png \
+  --slice {point[2]} --window 0 {high}
+mri snapshot {source} coronal.png \
+  --plane coronal --slice {point[1]} --window 0 {high}
+mri snapshot {source} sagittal.png \
+  --plane sagittal --slice {point[0]} --window 0 {high}</code></pre>
+  </section>
   <section id="library">
     <div>
       <p class="eyebrow">Library</p>
@@ -72,8 +98,8 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
     </div>
   </section>
   <section id="crates">
-    <div><p class="eyebrow">Reference</p><h2>Six crates</h2>
-      <p>Choose the wrapper for a complete workflow or depend on individual crates.</p></div>
+    <div><p class="eyebrow">Reference</p><h2>Seven crates</h2>
+      <p>Explore the development branch. Choose the wrapper or depend on individual crates.</p></div>
     <dl>
       {#each crates as [name, description]}
         <div><dt><a href={repo + '/tree/main/' + name}>{name} ↗</a></dt><dd>{description}</dd></div>
@@ -97,7 +123,7 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
   <section>
     <div><p class="eyebrow">File formats</p><h2>What survives a rewrite?</h2></div>
     <div><p>Use <code>mri convert scan.nii scan.nii.gz</code> to write scaled float32 values with the original spacing, spatial units, qform, and sform. Free text and extensions are omitted.</p>
-      <p>Input is limited to single-file, 3D scalar NIfTI-1 images. DICOM, 4D time series, and paired files are outside this release. Use synthetic data for examples. The tools have no clinical validation and do not anonymize images.</p></div>
+      <p>The crates.io 0.1.0 release reads single-file, 3D scalar NIfTI-1 images. The development branch also handles 4D series. DICOM and paired files are outside the current scope. Use synthetic data for examples. The tools have no clinical validation and do not anonymize images.</p></div>
   </section>
 </main>
 <Footer label="Site footer"><div class="wrap head"><strong>MRI Rust</strong><span>MIT License</span></div></Footer>

@@ -10,12 +10,14 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json"
+    "check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
+    "test:viewer": "playwright test"
   },
   "dependencies": {
     "@lilydesignsystem/svelte-headless": "^0.26.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.66.1",
     "@sveltejs/adapter-static": "^4.0.2",
     "@sveltejs/kit": "^3.7.0",
     "@sveltejs/ts-content-mapper": "^0.2.2",
