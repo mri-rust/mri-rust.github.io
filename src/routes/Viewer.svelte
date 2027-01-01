@@ -1,16 +1,26 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ButtonGroup, ToggleButton } from '@lilydesignsystem/svelte-headless';
-  import { byteLength, centre, intensity, planes, type Point } from '../lib/phantom';
+  import { centre, coordinates, intensity, localPreview, phantom, planes, type Point, type Preview } from '../lib/phantom';
+  import Decoder from '../lib/local.worker.ts?worker&inline';
   import Plane from './Plane.svelte';
 
-  let { point = $bindable(), mask = $bindable() }: { point: Point; mask: boolean } = $props();
+  let { point = $bindable(), mask = $bindable(), local = $bindable() }: {
+    point: Point; mask: boolean; local: boolean;
+  } = $props();
   let zoom = $state(1);
-  let volume = $state.raw<Uint8Array>();
+  let sample = $state.raw<Preview>();
+  let selected = $state.raw<Preview>();
+  const volume = $derived(selected ?? sample);
   let failed = $state(false);
+  let decoder = $state.raw<WebAssembly.Module>();
+  let worker = $state.raw<Worker>();
+  const disabled = $derived(!volume || !!worker || (failed && !local));
+  let message = $state('');
+  let picker: HTMLInputElement;
 
   function reset() {
-    point = centre();
+    point = centre(volume?.shape);
     zoom = 1;
     mask = false;
   }
@@ -18,62 +28,134 @@
   const controller = new AbortController();
   async function load() {
     failed = false;
-    volume = undefined;
+    sample = undefined;
     try {
       const response = await fetch('/phantom.bin', { signal: controller.signal });
       if (!response.ok) throw new Error('Preview request failed');
       const bytes = await response.arrayBuffer();
-      if (bytes.byteLength !== byteLength) throw new Error('Incomplete preview');
-      volume = new Uint8Array(bytes);
+      sample = phantom(new Uint8Array(bytes));
     } catch {
       if (!controller.signal.aborted) failed = true;
     }
   }
 
+  function closeLocal() {
+    worker?.terminate();
+    worker = undefined;
+    selected = undefined;
+    local = false;
+    message = '';
+    reset();
+  }
+
+  function reject(reason: string) {
+    closeLocal();
+    message = reason;
+  }
+
+  async function openFile() {
+    const file = picker.files?.[0];
+    picker.value = '';
+    if (!file || !decoder || worker) return;
+    closeLocal();
+    if (file.size > 64 * 1024 * 1024) return reject('Choose a file of 64 MiB or less.');
+    const invalid = 'Cannot read this file. Choose a valid 3D NIfTI-1 image with up to 8,388,608 voxels.';
+    try {
+      const active = new Decoder();
+      worker = active;
+      active.onerror = (event) => {
+        event.preventDefault();
+        if (worker === active) reject(invalid);
+      };
+      active.onmessage = ({data}: MessageEvent<Uint8Array>) => {
+        if (worker !== active) return;
+        active.terminate();
+        worker = undefined;
+        if (data.length === 1 && data[0] === 2) {
+          return reject('Use a finite, axis-aligned volume with known spatial units and up to 1,024 voxels per axis.');
+        }
+        try {
+          selected = localPreview(data);
+          local = true;
+          reset();
+        } catch { reject(invalid); }
+      };
+      const bytes = await file.arrayBuffer().then(buffer => new Uint8Array(buffer)).catch(() => undefined);
+      if (worker !== active) return;
+      if (!bytes) return reject(invalid);
+      active.postMessage({module:decoder, bytes}, [bytes.buffer]);
+    } catch { reject(invalid); }
+  }
+
   onMount(() => {
     void load();
-    return () => controller.abort();
+    // Finish downloading the decoder before enabling file selection.
+    fetch('/local.wasm', {signal: controller.signal})
+      .then(res => res.arrayBuffer()).then(bytes => WebAssembly.compile(bytes))
+      .then(module => decoder = module)
+      .catch(() => message = 'Local viewing is unavailable. Reload the page to retry.');
+    window.addEventListener('pagehide', closeLocal);
+    return () => {
+      window.removeEventListener('pagehide', closeLocal);
+      controller.abort();
+      worker?.terminate();
+    };
   });
 </script>
 
 <figure aria-label="Linked MRI viewer" id="viewer">
   <div class="bar">
-    <span class="name"><i></i>Phantom <small>· Seed 42</small></span>
+    <span class="name"><i></i>{#if local}Local <small>· 3D</small>{:else}Phantom <small>· Seed 42</small>{/if}</span>
     <div class="tools">
-      <ToggleButton label="Show binary mask" bind:pressed={mask} disabled={!volume || failed}>Mask</ToggleButton>
+      <ToggleButton label="Show binary mask" bind:pressed={mask} {disabled}>Mask</ToggleButton>
       <ButtonGroup label="Zoom">
         {#each [1, 2, 4] as level}
           <button type="button" aria-pressed={zoom === level} aria-label={'Zoom ' + level + '×'}
-            disabled={!volume || failed} onclick={() => zoom = level}>{level}×</button>
+            {disabled} onclick={() => zoom = level}>{level}×</button>
         {/each}
       </ButtonGroup>
-      <button type="button" aria-label="Reset viewer" title="Reset viewer" disabled={!volume || failed} onclick={reset}>
+      <button type="button" aria-label="Reset viewer" title="Reset viewer" {disabled} onclick={reset}>
         <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="M3 4v6h6"/><path d="M3 10a9 9 0 1 1 2 8"/>
         </svg>
       </button>
     </div>
   </div>
-  {#if failed}
+  {#if worker}
+    <div class="status"><span role="status">Reading on this device…</span><button onclick={closeLocal}>Cancel</button></div>
+  {:else if failed && !local}
     <div class="status"><span role="alert">Preview unavailable</span><button onclick={load}>Retry</button></div>
   {:else if volume}
-    <div class="planes">
-      {#each planes as plane}
-        <Plane {plane} {volume} bind:point {mask} {zoom} onerror={() => failed = true} />
-      {/each}
-    </div>
+    {#key volume}
+      <div class="planes">
+        {#each planes(volume) as plane}
+          <Plane {plane} {volume} bind:point {mask} {zoom} onerror={() => { closeLocal(); failed = true; }} />
+        {/each}
+      </div>
+    {/key}
     <figcaption>
       <output aria-label="Selected voxel">
         <span>Voxel <b>{point.join(', ')}</b></span>
-        <span>RAS <b>{point.join(', ')} mm</b></span>
+        <span>RAS <b>{coordinates(volume, point)} mm</b></span>
         <span>Intensity <b>{intensity(volume, point)}</b></span>
       </output>
       <p id="viewer-keys">Select a point or use arrow keys. Page Up and Page Down change slices. Enter centres a view.</p>
-      <a href="#inspect">Show CLI commands for this voxel ↓</a>
+      {#if !local}<a href="#inspect">Show CLI commands for this voxel ↓</a>{/if}
     </figcaption>
   {:else}
     <div class="status" role="status">Loading synthetic phantom…</div>
   {/if}
+  <div class="files">
+    <input type="file" accept=".nii,.nii.gz" aria-label="Local NIfTI file" hidden bind:this={picker} onchange={openFile} />
+    {#if local}
+      <button onclick={closeLocal}>Close file</button>
+      <span>Local preview · {volume?.shape.join(' × ')} · No upload</span>
+    {:else}
+      <button disabled={!decoder || !!worker} onclick={() => picker.click()}>Open local file</button>
+      <span>Axis-aligned 3D .nii or .nii.gz · Max 64 MiB · No upload</span>
+    {/if}
+  </div>
+  {#if message}<p class="notice" role="alert">{message}</p>{/if}
 </figure>
 
 <style>
@@ -81,6 +163,13 @@
   .bar,.tools,.name,output,.status { display:flex; align-items:center; gap:10px }
   .bar,output { justify-content:space-between }
   .bar,figcaption { padding:13px 17px }
+  .files { display:flex; align-items:center; flex-wrap:wrap; gap:10px; border-top:1px solid #364750; padding:12px 16px; font:13px system-ui,sans-serif; color:#bfd0d9 }
+  .files button { font:600 13px system-ui,sans-serif; background:#f5f7f7; color:#14252e; padding:9px 12px; border:0; border-radius:6px; cursor:pointer }
+  .files button:hover { background:#ffb091 }
+  .files button:disabled { opacity:.6; cursor:wait }
+  .notice { margin:0; padding:0 16px 14px; color:#ffbc9d }
+  output b { overflow-wrap:anywhere }
+  output span { min-width:0 }
   .name { font:600 15px system-ui,sans-serif; gap:6px }
   small { font:13px ui-monospace,monospace; color:#c1d2db }
   i { width:8px; height:8px; border-radius:50%; background:#ff7952; margin-right:3px }

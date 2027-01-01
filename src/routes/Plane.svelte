@@ -1,22 +1,24 @@
 <script lang="ts">
   import { RangeInput } from '@lilydesignsystem/svelte-headless';
-  import { clamp, crop, paint, shape, type Plane, type Point } from '../lib/phantom';
+  import { clamp, crop, paint, type Plane, type Point, type Preview } from '../lib/phantom';
 
   let { plane, volume, point = $bindable(), mask, zoom, onerror }: {
     plane: Plane;
-    volume: Uint8Array;
+    volume: Preview;
     point: Point;
     mask: boolean;
     zoom: number;
     onerror: () => void;
   } = $props();
 
-  const { name, across, up, normal, labels } = $derived(plane);
+  const { name, across, up, normal, labels, flipX, flipY } = $derived(plane);
+  const { shape, spacing } = $derived(volume);
   const width = $derived(shape[across]);
   const height = $derived(shape[up]);
   const slice = $derived(point[normal]);
-  const cx = $derived((point[across] + 0.5) / width);
-  const cy = $derived(1 - (point[up] + 0.5) / height);
+  const aspect = $derived(width * spacing[across] / (height * spacing[up]));
+  const cx = $derived(((flipX ? width-1-point[across] : point[across]) + 0.5) / width);
+  const cy = $derived(((flipY ? point[up] : height-1-point[up]) + 0.5) / height);
   // Freeze the zoomed viewport during a drag so the image doesn't chase the pointer.
   let drag = $state<{ id: number; x: number; y: number }>();
   const left = $derived(drag?.x ?? crop(cx, zoom));
@@ -33,8 +35,10 @@
     const rect = event.currentTarget.getBoundingClientRect();
     const x = left + clamp((event.clientX - rect.left) / rect.width, 1) / zoom;
     const y = top + clamp((event.clientY - rect.top) / rect.height, 1) / zoom;
-    point[across] = clamp(Math.floor(x * width), width - 1);
-    point[up] = height - 1 - clamp(Math.floor(y * height), height - 1);
+    const col = clamp(Math.floor(x * width), width - 1);
+    const row = clamp(Math.floor(y * height), height - 1);
+    point[across] = flipX ? width - 1 - col : col;
+    point[up] = flipY ? row : height - 1 - row;
   }
 
   function keydown(event: KeyboardEvent) {
@@ -43,10 +47,10 @@
       point[axis] = clamp(point[axis] + delta, shape[axis] - 1);
     };
     switch (event.key) {
-      case 'ArrowLeft': move(across, -1); break;
-      case 'ArrowRight': move(across, 1); break;
-      case 'ArrowUp': move(up, 1); break;
-      case 'ArrowDown': move(up, -1); break;
+      case 'ArrowLeft': move(across, flipX ? 1 : -1); break;
+      case 'ArrowRight': move(across, flipX ? -1 : 1); break;
+      case 'ArrowUp': move(up, flipY ? -1 : 1); break;
+      case 'ArrowDown': move(up, flipY ? 1 : -1); break;
       case 'PageUp': move(normal, 1); break;
       case 'PageDown': move(normal, -1); break;
       default: return;
@@ -55,13 +59,13 @@
   }
 </script>
 
-<div class={['plane', { axial: normal === 2 }]}>
+<div class={['plane', { axial: name === 'Axial' }]}>
   <div class="heading">
     <strong>{name}</strong>
     <span>{'XYZ'[normal]} <b>{slice}</b> / {shape[normal] - 1}</span>
   </div>
   <button type="button" aria-label={name + ' view'} aria-describedby="viewer-keys"
-    style:aspect-ratio={width + '/' + height}
+    style:aspect-ratio={aspect} style:max-width={aspect * 360 + 'px'}
     onpointerdown={(e) => {
       if (!e.isPrimary || e.button !== 0) return;
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -78,13 +82,14 @@
       }
     }}>
     <canvas bind:this={canvas} {width} {height} aria-hidden="true"
-      style:width={zoom * 100 + '%'} style:left={-left * zoom * 100 + '%'} style:top={-top * zoom * 100 + '%'}></canvas>
+      style:width={zoom * 100 + '%'} style:height={zoom * 100 + '%'}
+      style:left={-left * zoom * 100 + '%'} style:top={-top * zoom * 100 + '%'}></canvas>
     <span class="cross" aria-hidden="true" style:--x={(cx-left)*zoom*100+'%'} style:--y={(cy-top)*zoom*100+'%'}></span>
     <span class="labels" aria-hidden="true">
       <i>{labels[0]}</i><i>{labels[1]}</i><i>{labels[2]}</i><i>{labels[3]}</i>
     </span>
   </button>
-  <RangeInput label={name + ' slice'} min={0} max={shape[normal]-1} bind:value={point[normal]} />
+  <RangeInput label={name + ' slice'} min={0} max={shape[normal]-1} disabled={shape[normal] === 1} bind:value={point[normal]} />
 </div>
 
 <style>
@@ -94,6 +99,7 @@
   strong { font:600 14px system-ui,sans-serif; color:#f0f5f7 }
   b { color:#ff9974; font-weight:600 }
   button { position:relative; display:block; width:100%; padding:0; border:0; background:black; overflow:hidden; cursor:crosshair; touch-action:none; user-select:none; color:#e5edf0; font:inherit }
+  button { align-self:center }
   button:focus-visible { outline:2px solid #ff936b; outline-offset:2px }
   canvas { position:absolute; display:block; image-rendering:pixelated }
   .cross,.labels { position:absolute; inset:0; pointer-events:none }

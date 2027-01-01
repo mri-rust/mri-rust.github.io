@@ -5,6 +5,7 @@
   import './site.css';
   let point = $state(centre());
   let mask = $state(false);
+  let local = $state(false);
   const source = $derived(mask ? 'mask.nii.gz' : 'scan.nii.gz');
   const high = $derived(mask ? 1 : 100);
   const repo = 'https://github.com/mri-rust/mri-rust';
@@ -41,10 +42,10 @@
     <div>
       <p class="eyebrow">Rust libraries &amp; CLI</p>
       <h1>Work with MRI<br/>images in Rust<span>.</span></h1>
-      <p class="intro">Read, write, and process NIfTI images. Explore a synthetic volume in three linked views and inspect each voxel’s intensity.</p>
+      <p class="intro">Read, write, and process NIfTI images. Explore the synthetic phantom or open a local 3D scan in three linked views.</p>
       <div class="actions"><a class="primary" href="#start">Get started ↓</a><a href="#library">Rust example →</a></div>
     </div>
-    <Viewer bind:point bind:mask />
+    <Viewer bind:point bind:mask bind:local />
   </section>
   <section id="start">
     <div>
@@ -65,6 +66,7 @@ mri info scan.nii.gz
 mri normalize scan.nii.gz scaled.nii
 mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
   </section>
+  {#if !local}
   <section id="inspect">
     <div>
       <p class="eyebrow">Development branch</p>
@@ -85,6 +87,15 @@ mri snapshot {source} coronal.png \
 mri snapshot {source} sagittal.png \
   --plane sagittal --slice {point[0]} --window 0 {high}</code></pre>
   </section>
+  {:else}
+    <section id="inspect">
+      <div><p class="eyebrow">Local preview</p><h2>On this device</h2></div>
+      <div>
+        <p>The Rust reader runs in your browser. It uses the full image range for grayscale and a normalized 0.5 threshold for the mask. The intensity readout shows the scaled voxel value.</p>
+        <p>Close the file to return to the synthetic example. Local images are held in memory. This viewer has no clinical validation.</p>
+      </div>
+    </section>
+  {/if}
   <section id="library">
     <div>
       <p class="eyebrow">Library</p>
