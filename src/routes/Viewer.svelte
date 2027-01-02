@@ -1,15 +1,18 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { ButtonGroup, ToggleButton } from '@lilydesignsystem/svelte-headless';
-  import { centre, coordinates, intensity, localPreview, phantom, planes, type Point, type Preview } from '../lib/phantom';
+  import { centre, coordinates, intensity, localPreview, phantom, planes, type Point, type Preview, type Region } from '../lib/phantom';
   import Decoder from '../lib/local.worker.ts?worker&inline';
   import Plane from './Plane.svelte';
   import Contrast from './Contrast.svelte';
   import Playback from './Playback.svelte';
+  import RegionTool from './RegionTool.svelte';
 
-  let { point = $bindable(), mask = $bindable(), local = $bindable(), demo = $bindable(), frame = $bindable() }: {
+  let { point = $bindable(), mask = $bindable(), local = $bindable(), demo = $bindable(), frame = $bindable(), region = $bindable() }: {
     point: Point; mask: boolean; local: boolean; demo: boolean; frame: number;
+    region?: Region;
   } = $props();
+  let selector: RegionTool | undefined = $state();
   let playing = $state(false);
   let zoom = $state(1);
   let sample = $state.raw<Preview>();
@@ -25,6 +28,8 @@
   let picker: HTMLInputElement;
 
   function reset() {
+    selector?.clear();
+    region = undefined;
     playing = false;
     frame = 0;
     if (selected) controls?.reset();
@@ -147,11 +152,14 @@
     {#key volume}
       <div class="planes">
         {#each planes(volume) as plane}
-          <Plane {plane} {volume} {frame} bind:point {mask} {zoom} {contrast} onerror={() => { closeLocal(); failed = true; }} />
+          <Plane {plane} {volume} {frame} bind:point {mask} {zoom} {contrast} {region} onerror={() => { closeLocal(); failed = true; }} />
         {/each}
       </div>
+      {#if decoder}
+        <RegionTool bind:this={selector} {volume} {decoder} {point} {frame} bind:region pause={() => playing = false} />
+      {/if}
       {#if volume.series && decoder}
-        <Playback {volume} {point} {decoder} bind:frame bind:playing />
+        <Playback {volume} {point} {decoder} bind:frame bind:playing means={region?.result?.means} />
       {/if}
       {#if volume.range && decoder}
         <Contrast bind:this={controls} {decoder} bytes={volume.bytes} range={volume.range} {mask} bind:contrast />

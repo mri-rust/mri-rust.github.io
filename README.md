@@ -24,10 +24,15 @@ The 8,388,608-sample limit and intensity range cover the complete series.
 Rust computes RAS coordinates from the full transform for anatomical
 and native views. Contrast changes run in a separate disposable worker
 and preserve the original scaled values and mask.
-The signal graph sends only one voxel's scaled intensities to Rust in
-memory. Rust computes the same statistics as `mri series-info --voxel`
+By default the signal graph uses one voxel's scaled intensities.
+Rust computes the same statistics as `mri series-info --voxel`
 and selects representative frames. Playback moves the marker over the
 existing trace. Drag the graph or use its arrow keys to pause and seek.
+
+Choose **Start region**, move the crosshair to the opposite corner and
+choose **Measure**. Rust measures the box locally using the same inclusive
+indices and scaled samples as `mri roi`. The box stays fixed as you inspect
+other voxels. **Clear region** returns the graph to the selected voxel.
 
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
 that includes the WASI preview 1 target.

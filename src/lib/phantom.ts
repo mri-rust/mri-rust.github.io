@@ -1,6 +1,11 @@
 import { run } from './wasi';
 
 export type Point = [number, number, number];
+export type Region = {
+  start: Point;
+  end?: Point;
+  result?: { count: number; volume: number; means: Uint8Array };
+};
 export type Preview = {
   shape: Point;
   frames: number;
@@ -13,6 +18,7 @@ export type Preview = {
   reverse: boolean[];
   native?: boolean;
   world?: number[];
+  voxelMm3?: number;
   range?: [number, number];
   bytes: Uint8Array;
 };
@@ -87,23 +93,37 @@ type Trace = {
 
 // Relay the selected voxel's original four-byte records to Rust. Never copy
 // the full series or use the displayed gray and mask bytes for the signal.
-export function signalTrace({bytes,shape,frames}: Preview, point: Point, decoder: WebAssembly.Module, width: number) {
+export function signalTrace({bytes,shape,frames}: Preview, point: Point, decoder: WebAssembly.Module, width: number, means?: Uint8Array) {
   const prefix = new Uint8Array(5);
   prefix[0] = 4;
   const header = new DataView(prefix.buffer);
   header.setUint16(1, frames, true);
   header.setUint16(3, Math.min(1024, Math.max(1, width)), true);
-  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  const packed = new Uint8Array(4 * frames);
-  const samples = new DataView(packed.buffer);
-  const stride = 6 * shape[0] * shape[1] * shape[2];
-  const first = 6 * sampleIndex(shape, point, 0) + 2;
-  for (let i = 0; i < frames; i++) {
-    samples.setUint32(4*i, data.getUint32(first + i*stride, true), true);
+  const packed = means ?? new Uint8Array(4 * frames);
+  const samples = new DataView(packed.buffer, packed.byteOffset, packed.byteLength);
+  if (!means) {
+    const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const stride = 6 * shape[0] * shape[1] * shape[2];
+    const first = 6 * sampleIndex(shape, point, 0) + 2;
+    for (let i = 0; i < frames; i++) {
+      samples.setUint32(4*i, data.getUint32(first + i*stride, true), true);
+    }
   }
   const response = run(decoder, prefix, packed);
   const trace: Trace = JSON.parse(new TextDecoder().decode(response));
   return {...trace, valueAt: (i: number) => samples.getFloat32(4*i, true)};
+}
+
+// Project inclusive voxel indices onto the displayed slice's pixel edges.
+export function regionRect(region: Region, point: Point, shape: Point, plane: Plane) {
+  const {across, up, normal, flipX, flipY} = plane;
+  const end = region.end ?? point;
+  const low = (i: number) => Math.min(region.start[i], end[i]);
+  const high = (i: number) => Math.max(region.start[i], end[i]);
+  if (point[normal] < low(normal) || point[normal] > high(normal)) return;
+  const edge = (i: number, reverse: boolean) => (reverse ? shape[i] - 1 - high(i) : low(i)) / shape[i];
+  const span = (i: number) => (high(i) - low(i) + 1) / shape[i];
+  return {left:edge(across,flipX), top:edge(up,!flipY), width:span(across), height:span(up)};
 }
 
 export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, time: number, mask: boolean, contrast?: Uint8Array) {

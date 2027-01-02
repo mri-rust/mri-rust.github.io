@@ -368,3 +368,87 @@ test('tap a signal peak on a small display and preserve the selected voxel', asy
     expect(await page.pageErrors()).toEqual([]);
   } finally { await page.close(); }
 });
+
+const roi = (page: Page) => page.getByRole('group',{name:'Region of interest'});
+for (const [file,view,expected,volume] of [
+  ['marker','Axial',[37.5,25,37.5,25],'108'],
+  ['tilted','Native K',[50,25,25,37.5],'600']
+] as const) {
+  test('measure a fixed 3D box on the ' + view + ' grid offline', async ({page,context}) => {
+    await ready(page);
+    const requests: string[] = [];
+    context.on('request', req => { if (!req.url().startsWith('blob:')) requests.push(req.url()); });
+    await context.setOffline(true);
+    await picker(page).setInputFiles('tests/fixtures/' + file + '.nii');
+    await expect(button(page,'Close file')).toBeVisible();
+    await button(page,'Start region').click();
+    const plane = button(page,view+' view');
+    const sliders = page.locator('#viewer .planes input[type=range]');
+    await sliders.nth(0).fill('2');
+    await sliders.nth(1).fill(file === 'marker' ? '5' : '2');
+    await sliders.nth(2).fill(file === 'marker' ? '2' : '5');
+    await expect(output(page).first()).toHaveText('5, 2, 2');
+    await expect(page.locator('.plane .region.draft')).toHaveCount(3);
+    await button(page,'Measure').click();
+    await expect(roi(page).locator('b')).toHaveText(['12',volume,'82.24895']);
+    const outline = plane.locator('.region');
+    const box = await outline.evaluate(e => {
+      const {left,top,width,height} = (e as HTMLElement).style;
+      return [left,top,width,height].map(parseFloat);
+    });
+    expect(box).toEqual(expected);
+    await button(page,'Zoom 2×').click();
+    expect(await outline.evaluate(e => parseFloat((e as HTMLElement).style.width))).toBe(expected[2]*2);
+    await plane.press('PageDown');
+    await expect(outline).toHaveCount(0);
+    await plane.press('PageUp');
+    await expect(outline).toHaveCount(1);
+    await button(page,'Show binary mask').click();
+    await expect(roi(page).locator('b')).toHaveText(['12',volume,'82.24895']);
+    await expect(page.locator('#inspect pre')).toHaveCount(0);
+    await button(page,'Close file').click();
+    await expect(page.locator('.plane .region')).toHaveCount(0);
+    await expect(page.locator('#inspect pre')).not.toContainText('mri roi');
+    expect(requests).toEqual([]);
+  });
+}
+
+test('the 4D region mean follows playback and matches the CLI independently of the crosshair', async ({page,context}) => {
+  await ready(page);
+  await context.setOffline(true);
+  await button(page,'Try 4D demo').click();
+  await expect(frame(page)).toBeVisible();
+  await button(page,'Start region').click();
+  for (const [name,value] of [['Axial','14'],['Coronal','30'],['Sagittal','30']]) {
+    await page.getByRole('slider',{name:name+' slice'}).fill(value);
+  }
+  await button(page,'Measure').click();
+  await expect(roi(page).locator('b')).toHaveText(['27','27','98.0912']);
+  const average = page.getByRole('group',{name:'Region mean signal'});
+  await expect(average.locator('.stats b')).toHaveText(['115.0526','32.56023','3.533532']);
+  await expect(page.locator('#inspect pre')).toContainText('mri roi moving.nii.gz --from 32 32 16 --to 30 30 14');
+  await button(page,'Max 196.177, jump to frame 4').click();
+  await expect(frame(page)).toHaveValue('4');
+  await expect(roi(page).locator('b').last()).toHaveText('196.177');
+  await button(page,'Axial view').press('ArrowLeft');
+  await expect(average.locator('.stats b')).toHaveText(['115.0526','32.56023','3.533532']);
+  await button(page,'Clear region').click();
+  await expect(signal(page)).toBeVisible();
+  await expect(page.locator('#inspect pre')).not.toContainText('mri roi');
+  await button(page,'Start region').click();
+  await button(page,'Reset viewer').click();
+  await expect(button(page,'Start region')).toBeVisible();
+  await expect(page.locator('.region')).toHaveCount(0);
+});
+
+test('a single-voxel box on the static demo uses full precision and clears on reset', async ({page}) => {
+  await ready(page);
+  await button(page,'Start region').click();
+  await button(page,'Measure').click();
+  await expect(roi(page).locator('b').first()).toHaveText('1');
+  await expect(roi(page).locator('b').nth(1)).toHaveText('1');
+  expect(Number(await roi(page).locator('b').last().innerText())).toBeCloseTo(97.69,2);
+  await expect(page.locator('#inspect pre')).toContainText('mri roi scan.nii.gz --from 64 64 20 --to 64 64 20');
+  await button(page,'Reset viewer').click();
+  await expect(roi(page).locator('b')).toHaveCount(0);
+});

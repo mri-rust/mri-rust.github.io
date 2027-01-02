@@ -3,8 +3,9 @@
   import type { Point, Preview } from '../lib/phantom';
   import SignalPlot from './SignalPlot.svelte';
 
-  let {volume, point, decoder, frame = $bindable(), playing = $bindable()}: {
+  let {volume, point, decoder, frame = $bindable(), playing = $bindable(), means}: {
     volume: Preview; point: Point; decoder: WebAssembly.Module; frame: number; playing: boolean;
+    means?: Uint8Array;
   } = $props();
   const {frames, interval, offset} = $derived(volume);
   const recorded = $derived(interval != null && interval >= 1 / 30 && interval <= 60);
@@ -47,7 +48,7 @@
         <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2h2v12h-2zM2 2v12l9-6z"/></svg>
       </button>
     </div>
-    <SignalPlot {volume} {point} {decoder} {frame} {seek} />
+    <SignalPlot {volume} {point} {decoder} {frame} {seek} {means} />
   {/if}
 </div>
 

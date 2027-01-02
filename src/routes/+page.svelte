@@ -1,13 +1,18 @@
 <script lang="ts">
   import { Header, Footer, NavigationMenu, SkipLink } from '@lilydesignsystem/svelte-headless';
   import Viewer from './Viewer.svelte';
-  import { centre } from '../lib/phantom';
+  import { centre, type Region } from '../lib/phantom';
   import './site.css';
   let point = $state(centre());
   let mask = $state(false);
   let local = $state(false);
   let demo = $state(false);
   let frame = $state(0);
+  let region = $state.raw<Region>();
+  const boxCommand = $derived(!local && region?.result && region.end
+    ? '\nmri roi ' + (demo ? 'moving' : 'scan') + '.nii.gz --from ' + region.start.join(' ') +
+      ' --to ' + region.end.join(' ') + ' --mask-output box.nii.gz --json'
+    : '');
   const source = $derived(mask ? 'mask.nii.gz' : 'scan.nii.gz');
   const high = $derived(mask ? 1 : 100);
   const repo = 'https://github.com/mri-rust/mri-rust';
@@ -47,7 +52,7 @@
       <p class="intro">Read, write, and process NIfTI images. Explore a synthetic phantom, open a local 3D scan or play a 4D series in three linked views.</p>
       <div class="actions"><a class="primary" href="#start">Get started ↓</a><a href="#library">Rust example →</a></div>
     </div>
-    <Viewer bind:point bind:mask bind:local bind:demo bind:frame />
+    <Viewer bind:point bind:mask bind:local bind:demo bind:frame bind:region />
   </section>
   <section id="start">
     <div>
@@ -74,11 +79,11 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
         <p class="eyebrow">Development branch</p>
         <h2>Recreate the 4D demo</h2>
         <p>Use the <a href={repo + '/blob/main/INSTALL.md#directly-from-github'}>GitHub build</a> to move a bright sphere through a fixed phantom. Each of the 16 frames lasts 250 ms. Pause to export the current slice with a fixed grayscale window.</p>
-        <p>Move the crosshair to choose a voxel. Select <strong>Max</strong> on its signal graph to jump to the first frame with the highest intensity. Compare the graph with the signal reported by <code>series-info</code>.</p>
+        <p>Move the crosshair to choose a voxel. Select <strong>Max</strong> to jump to its highest intensity. Use <strong>Start region</strong>, move to the opposite corner and select <strong>Measure</strong> to graph the average signal and generate a command to save the region as a mask.</p>
       </div>
       <pre><code>mri fake --moving --frames 16 --seed 42 \
   --shape 64,64,32 -o moving.nii.gz
-mri series-info moving.nii.gz --voxel {point.join(' ')}
+mri series-info moving.nii.gz --voxel {point.join(' ')}{boxCommand}
 mri snapshot moving.nii.gz frame.png \
   --frame {frame} --slice {point[2]} --window 0 200</code></pre>
     </section>
@@ -93,7 +98,7 @@ mri snapshot moving.nii.gz frame.png \
         Mask mode keeps the original intensity in the readout.</p>
     </div>
     <pre><code><span># Zero-based voxel indices</span>
-mri coords scan.nii.gz --voxel {point.join(' ')}
+mri coords scan.nii.gz --voxel {point.join(' ')}{boxCommand}
 
 <span># Export the three slices without crosshairs</span>
 mri snapshot {source} axial.png \
@@ -109,7 +114,8 @@ mri snapshot {source} sagittal.png \
       <div>
         <p>Set Black and White, then choose Apply to adjust contrast in all three views. Auto restores the full image range. The intensity readout and the mask at normalized intensity 0.5 stay unchanged.</p>
         <p>In 4D, all frames share one window. Drag the frame slider to pause and inspect a sample. A labelled preview rate is used when the recorded interval is missing or outside the playback range.</p>
-        <p>Drag on the signal graph or focus it and use the arrow keys. Max and Min jump to the first frame at each extreme. The graph shows the selected voxel’s intensity across frames, with its mean, population standard deviation (SD) and temporal signal-to-noise ratio (tSNR).</p>
+        <p>To measure a box, select <strong>Start region</strong> at one corner. Move the crosshair in any view, change slices as needed and select <strong>Measure</strong>. The same box stays selected across all frames. Clear it to return to a single voxel.</p>
+        <p>Drag on the signal graph or focus it and use the arrow keys. Max and Min jump to the first frame at each extreme. The graph shows the selected voxel or region mean across frames, with its mean, population standard deviation (SD) and temporal signal-to-noise ratio (tSNR).</p>
         <p>Tilted scans use native slices. The letter I, J or K identifies the fixed voxel axis. Indices increase to the right and down. RAS shows the selected voxel centre in millimetres.</p>
         <p>Close the file to return to the synthetic example. Local images are held in memory. This viewer has no clinical validation.</p>
       </div>
@@ -140,11 +146,11 @@ mri snapshot {source} sagittal.png \
     <div>
       <p class="eyebrow">Installation</p>
       <h2>Package channels</h2>
-      <p>Cargo is available now. Other channels require a separate release. See the <a href={repo + '/blob/main/INSTALL.md'}>installation guide</a> for setup.</p>
+      <p>Install with Cargo or Homebrew. See the <a href={repo + '/blob/main/INSTALL.md'}>installation guide</a> for other channels and development builds.</p>
     </div>
     <dl>
       <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> installs the <a href="https://crates.io/crates/mri">published crate</a>.</dd></div>
-      <div><dt><strong>Homebrew</strong></dt><dd><code>brew install mri</code> after adding the project tap.</dd></div>
+      <div><dt><strong>Homebrew</strong></dt><dd><code>brew install mri-rust/tap/mri</code> installs from the <a href="https://github.com/mri-rust/homebrew-tap">public tap</a>.</dd></div>
       <div><dt><strong>Chocolatey</strong></dt><dd><code>choco install mri</code> from a feed with the Windows x64 package.</dd></div>
       <div><dt><strong>Scoop</strong></dt><dd><code>scoop install mri</code> after adding the project bucket.</dd></div>
       <div><dt><strong>APT</strong></dt><dd><code>sudo apt install mri</code> after configuring the signed Debian repository.</dd></div>

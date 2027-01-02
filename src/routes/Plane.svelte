@@ -1,8 +1,8 @@
 <script lang="ts">
   import { RangeInput } from '@lilydesignsystem/svelte-headless';
-  import { clamp, crop, paint, type Plane, type Point, type Preview } from '../lib/phantom';
+  import { clamp, crop, paint, regionRect, type Plane, type Point, type Preview, type Region } from '../lib/phantom';
 
-  let { plane, volume, point = $bindable(), frame, mask, zoom, contrast, onerror }: {
+  let { plane, volume, point = $bindable(), frame, mask, zoom, contrast, region, onerror }: {
     plane: Plane;
     volume: Preview;
     point: Point;
@@ -10,6 +10,7 @@
     mask: boolean;
     zoom: number;
     contrast?: Uint8Array;
+    region?: Region;
     onerror: () => void;
   } = $props();
 
@@ -25,6 +26,7 @@
   let drag = $state<{ id: number; x: number; y: number }>();
   const left = $derived(drag?.x ?? crop(cx, zoom));
   const top = $derived(drag?.y ?? crop(cy, zoom));
+  const rect = $derived(region && regionRect(region, point, shape, plane));
   let canvas: HTMLCanvasElement;
 
   $effect(() => {
@@ -86,6 +88,11 @@
     <canvas bind:this={canvas} {width} {height} aria-hidden="true"
       style:width={zoom * 100 + '%'} style:height={zoom * 100 + '%'}
       style:left={-left * zoom * 100 + '%'} style:top={-top * zoom * 100 + '%'}></canvas>
+    {#if rect}
+      <span class={['region', {draft: !region?.end}]} aria-hidden="true"
+        style:left={(rect.left-left)*zoom*100+'%'} style:top={(rect.top-top)*zoom*100+'%'}
+        style:width={rect.width*zoom*100+'%'} style:height={rect.height*zoom*100+'%'}></span>
+    {/if}
     <span class="cross" aria-hidden="true" style:--x={(cx-left)*zoom*100+'%'} style:--y={(cy-top)*zoom*100+'%'}></span>
     <span class="labels" aria-hidden="true">
       <i>{labels[0]}</i><i>{labels[1]}</i><i>{labels[2]}</i><i>{labels[3]}</i>
@@ -104,6 +111,8 @@
   button { align-self:center }
   button:focus-visible { outline:2px solid #ff936b; outline-offset:2px }
   canvas { position:absolute; display:block; image-rendering:pixelated }
+  .region { position:absolute; pointer-events:none; outline:2px solid #68f4d4; outline-offset:-1px; background:#4beec225; box-shadow:0 0 0 2px #091e21a0 }
+  .region.draft { outline-style:dashed }
   .cross,.labels { position:absolute; inset:0; pointer-events:none }
   .cross::before,.cross::after { content:""; position:absolute; display:block; --line:#ff875e; filter:drop-shadow(0 0 1px #32160e) }
   .cross::before { width:100%; height:1px; left:0; top:var(--y); background:linear-gradient(to right,var(--line) calc(var(--x) - 4px),transparent calc(var(--x) - 4px) calc(var(--x) + 4px),var(--line) calc(var(--x) + 4px)) }

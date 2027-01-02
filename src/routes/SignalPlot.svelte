@@ -1,14 +1,16 @@
 <script lang="ts">
   import { clamp, signalTrace, type Point, type Preview } from '../lib/phantom';
 
-  let {volume, point, decoder, frame, seek}: {
+  let {volume, point, decoder, frame, seek, means}: {
     volume: Preview; point: Point; decoder: WebAssembly.Module;
+    means?: Uint8Array;
     frame: number; seek: (index: number) => void;
   } = $props();
 
   let width = $state(512);
   const last = $derived(volume.frames - 1);
-  const trace = $derived(signalTrace(volume, point, decoder, width));
+  const trace = $derived(signalTrace(volume, point, decoder, width, means));
+  const label = $derived(means ? 'Region mean signal' : 'Voxel signal');
   const flat = $derived(trace.min === trace.max);
   const format = (value: number, digits = 7) => String(Number(value.toPrecision(digits)));
   const digits = $derived(format(trace.min) === format(trace.max) && !flat ? 9 : 7);
@@ -42,9 +44,9 @@
   }
 </script>
 
-<div class="signal" role="group" aria-label="Voxel signal">
+<div class="signal" role="group" aria-label={label}>
   <div class="title">
-    <strong>Voxel signal</strong>
+    <strong>{label}</strong>
     <span>Intensity <b>{format(active, digits)}</b></span>
   </div>
   <div class="graph">
