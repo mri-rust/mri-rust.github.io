@@ -6,6 +6,8 @@
   let point = $state(centre());
   let mask = $state(false);
   let local = $state(false);
+  let demo = $state(false);
+  let frame = $state(0);
   const source = $derived(mask ? 'mask.nii.gz' : 'scan.nii.gz');
   const high = $derived(mask ? 1 : 100);
   const repo = 'https://github.com/mri-rust/mri-rust';
@@ -42,10 +44,10 @@
     <div>
       <p class="eyebrow">Rust libraries &amp; CLI</p>
       <h1>Work with MRI<br/>images in Rust<span>.</span></h1>
-      <p class="intro">Read, write, and process NIfTI images. Explore the synthetic phantom or open a local 3D scan in three linked views.</p>
+      <p class="intro">Read, write, and process NIfTI images. Explore a synthetic phantom, open a local 3D scan or play a 4D series in three linked views.</p>
       <div class="actions"><a class="primary" href="#start">Get started ↓</a><a href="#library">Rust example →</a></div>
     </div>
-    <Viewer bind:point bind:mask bind:local />
+    <Viewer bind:point bind:mask bind:local bind:demo bind:frame />
   </section>
   <section id="start">
     <div>
@@ -66,7 +68,20 @@ mri info scan.nii.gz
 mri normalize scan.nii.gz scaled.nii
 mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
   </section>
-  {#if !local}
+  {#if demo}
+    <section id="inspect">
+      <div>
+        <p class="eyebrow">Development branch</p>
+        <h2>Recreate the 4D demo</h2>
+        <p>Use the <a href={repo + '/blob/main/INSTALL.md#directly-from-github'}>GitHub build</a> to move a bright sphere through a fixed phantom. Each of the 16 frames lasts 250 ms. Pause to export the current slice with a fixed grayscale window.</p>
+      </div>
+      <pre><code>mri fake --moving --frames 16 --seed 42 \
+  --shape 64,64,32 -o moving.nii.gz
+mri series-info moving.nii.gz --voxel {point.join(' ')}
+mri snapshot moving.nii.gz frame.png \
+  --frame {frame} --slice {point[2]} --window 0 200</code></pre>
+    </section>
+  {:else if !local}
   <section id="inspect">
     <div>
       <p class="eyebrow">Development branch</p>
@@ -92,6 +107,7 @@ mri snapshot {source} sagittal.png \
       <div><p class="eyebrow">Local preview</p><h2>On this device</h2></div>
       <div>
         <p>Set Black and White, then choose Apply to adjust contrast in all three views. Auto restores the full image range. The intensity readout and the mask at normalized intensity 0.5 stay unchanged.</p>
+        <p>In 4D, all frames share one window. Drag the frame slider to pause and inspect a sample. A labelled preview rate is used when the recorded interval is missing or outside the playback range.</p>
         <p>Tilted scans use native slices. The letter I, J or K identifies the fixed voxel axis. Indices increase to the right and down. RAS shows the selected voxel centre in millimetres.</p>
         <p>Close the file to return to the synthetic example. Local images are held in memory. This viewer has no clinical validation.</p>
       </div>

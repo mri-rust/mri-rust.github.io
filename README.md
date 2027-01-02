@@ -17,7 +17,10 @@ under `mri-rust.github.io/`. Run `cargo run --locked -p mri-render --example pre
 from the workspace root to regenerate `static/phantom.bin` from the seed-42
 phantom. Rust creates both display layers for this 128 × 128 × 41 volume.
 
-**Open local file** reads a 3D NIfTI-1 file in a disposable worker.
+**Open local file** reads a 3D or 4D NIfTI-1 file in a disposable worker.
+The 8,388,608-sample limit and intensity range cover the complete series.
+**Try 4D demo** generates the same moving sphere in WebAssembly as
+`mri fake --moving --frames 16 --seed 42 --shape 64,64,32`.
 Rust computes RAS coordinates from the full transform for anatomical
 and native views. Contrast changes run in a separate disposable worker
 and preserve the original scaled values and mask.
@@ -33,6 +36,9 @@ Regenerate the synthetic browser fixtures from the workspace root with
 `cargo run --locked -p mri-render --example viewer_fixtures -- target/fixtures`
 using an empty output directory. Compare the results with `tests/fixtures`.
 The tilted landmark at voxel (4, 2, 3) maps to RAS (14, 20, 13) mm.
+The timed and untimed series contain three constant frames of intensity
+0, 50 and 100. Only the timed series specifies a 250 ms interval and
+a −125 ms offset.
 Keep real scans out of the repository and tests.
 
 The Playwright suite starts its own preview server. Stop any existing

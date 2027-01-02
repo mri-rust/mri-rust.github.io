@@ -5,10 +5,12 @@
   import Decoder from '../lib/local.worker.ts?worker&inline';
   import Plane from './Plane.svelte';
   import Contrast from './Contrast.svelte';
+  import Playback from './Playback.svelte';
 
-  let { point = $bindable(), mask = $bindable(), local = $bindable() }: {
-    point: Point; mask: boolean; local: boolean;
+  let { point = $bindable(), mask = $bindable(), local = $bindable(), demo = $bindable(), frame = $bindable() }: {
+    point: Point; mask: boolean; local: boolean; demo: boolean; frame: number;
   } = $props();
+  let playing = $state(false);
   let zoom = $state(1);
   let sample = $state.raw<Preview>();
   let selected = $state.raw<Preview>();
@@ -18,11 +20,13 @@
   let worker = $state.raw<Worker>();
   let contrast = $state.raw<Uint8Array>();
   let controls: Contrast | undefined = $state();
-  const disabled = $derived(!volume || !!worker || (failed && !local));
+  const disabled = $derived(!volume || !!worker);
   let message = $state('');
   let picker: HTMLInputElement;
 
   function reset() {
+    playing = false;
+    frame = 0;
     if (selected) controls?.reset();
     contrast = undefined;
     point = centre(volume?.shape);
@@ -49,6 +53,7 @@
     worker = undefined;
     selected = undefined;
     local = false;
+    demo = false;
     message = '';
     reset();
   }
@@ -58,13 +63,19 @@
     message = reason;
   }
 
-  async function openFile() {
+  function openFile() {
     const file = picker.files?.[0];
     picker.value = '';
-    if (!file || !decoder || worker) return;
+    if (file) void openPreview(file);
+  }
+
+  async function openPreview(file?: File) {
+    if (!decoder || worker) return;
     closeLocal();
-    if (file.size > 64 * 1024 * 1024) return reject('Choose a file of 64 MiB or less.');
-    const invalid = 'Cannot read this file. Choose a valid 3D NIfTI-1 image with up to 8,388,608 voxels.';
+    if (file && file.size > 64 * 1024 * 1024) return reject('Choose a file of 64 MiB or less.');
+    const invalid = file
+      ? 'Cannot read this file. Choose a valid 3D or 4D NIfTI-1 image with up to 8,388,608 samples across all frames.'
+      : 'Could not generate the 4D demo.';
     try {
       const active = new Decoder();
       worker = active;
@@ -77,18 +88,20 @@
         active.terminate();
         worker = undefined;
         if (data.length === 1 && data[0] === 2) {
-          return reject('Use a finite volume with a valid qform or sform, known units, no shear and up to 1,024 voxels per axis.');
+          return reject('Use finite samples with a valid qform or sform, known spatial units, no shear and up to 1,024 voxels per spatial axis.');
         }
         try {
           selected = localPreview(data);
-          local = true;
+          local = !!file;
+          demo = !file;
           reset();
         } catch { reject(invalid); }
       };
-      const bytes = await file.arrayBuffer().then(buffer => new Uint8Array(buffer)).catch(() => undefined);
+      const buffer = file ? await file.arrayBuffer().catch(() => undefined) : new ArrayBuffer(0);
       if (worker !== active) return;
-      if (!bytes) return reject(invalid);
-      active.postMessage({module:decoder, prefix:new Uint8Array([0]), bytes}, [bytes.buffer]);
+      if (!buffer) return reject(invalid);
+      const bytes = new Uint8Array(buffer);
+      active.postMessage({module:decoder, prefix:new Uint8Array([file ? 0 : 3]), bytes}, [bytes.buffer]);
     } catch { reject(invalid); }
   }
 
@@ -110,7 +123,7 @@
 
 <figure aria-label="Linked MRI viewer" id="viewer">
   <div class="bar">
-    <span class="name"><i></i>{#if local}Local <small>· 3D</small>{:else}Phantom <small>· Seed 42</small>{/if}</span>
+    <span class="name"><i></i>{#if local}Local <small>· {volume?.series ? '4D' : '3D'}</small>{:else if demo}4D demo{:else}Phantom <small>· Seed 42</small>{/if}</span>
     <div class="tools">
       <ToggleButton label="Show binary mask" bind:pressed={mask} {disabled}>Mask</ToggleButton>
       <ButtonGroup label="Zoom">
@@ -128,15 +141,18 @@
   </div>
   {#if worker}
     <div class="status"><span role="status">Reading on this device…</span><button onclick={closeLocal}>Cancel</button></div>
-  {:else if failed && !local}
+  {:else if failed && !selected}
     <div class="status"><span role="alert">Preview unavailable</span><button onclick={load}>Retry</button></div>
   {:else if volume}
     {#key volume}
       <div class="planes">
         {#each planes(volume) as plane}
-          <Plane {plane} {volume} bind:point {mask} {zoom} {contrast} onerror={() => { closeLocal(); failed = true; }} />
+          <Plane {plane} {volume} {frame} bind:point {mask} {zoom} {contrast} onerror={() => { closeLocal(); failed = true; }} />
         {/each}
       </div>
+      {#if volume.series}
+        <Playback {volume} bind:frame bind:playing />
+      {/if}
       {#if volume.range && decoder}
         <Contrast bind:this={controls} {decoder} bytes={volume.bytes} range={volume.range} {mask} bind:contrast />
       {/if}
@@ -145,22 +161,23 @@
       <output aria-label="Selected voxel">
         <span>Voxel <b>{point.join(', ')}</b></span>
         <span>RAS <b>{coordinates(volume, point, decoder)} mm</b></span>
-        <span>Intensity <b>{intensity(volume, point)}</b></span>
+        <span>Intensity <b>{intensity(volume, point, frame)}</b></span>
       </output>
       <p id="viewer-keys">Select a point or use arrow keys. Page Up and Page Down change slices. Enter centres a view.</p>
-      {#if !local}<a href="#inspect">Show CLI commands for this voxel ↓</a>{/if}
+      {#if !local}<a href="#inspect">Show CLI commands for this {demo ? 'frame' : 'voxel'} ↓</a>{/if}
     </figcaption>
   {:else}
     <div class="status" role="status">Loading synthetic phantom…</div>
   {/if}
   <div class="files">
     <input type="file" accept=".nii,.nii.gz" aria-label="Local NIfTI file" hidden bind:this={picker} onchange={openFile} />
-    {#if local}
-      <button onclick={closeLocal}>Close file</button>
-      <span>Local preview · {volume?.shape.join(' × ')} · No upload</span>
+    {#if local || demo}
+      <button onclick={closeLocal}>{demo ? 'Close demo' : 'Close file'}</button>
+      <span>{demo ? 'Synthetic series' : 'Local preview'} · {volume?.shape.join(' × ')}{volume?.series ? ' × ' + volume.frames : ''} · No upload</span>
     {:else}
       <button disabled={!decoder || !!worker} onclick={() => picker.click()}>Open local file</button>
-      <span>3D .nii or .nii.gz · Max 64 MiB · No upload</span>
+      <button disabled={!decoder || !!worker} onclick={() => openPreview()}>Try 4D demo</button>
+      <span>3D or 4D .nii or .nii.gz · Max 64 MiB · No upload</span>
     {/if}
   </div>
   {#if message}<p class="notice" role="alert">{message}</p>{/if}

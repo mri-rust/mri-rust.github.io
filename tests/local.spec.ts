@@ -173,3 +173,109 @@ test('shear and missing transforms do not acquire anatomical labels', async ({pa
     await expect(output(page).last()).toHaveText('97.69');
   }
 });
+
+const timeline = (page: Page) => page.getByRole('group', {name:'Series playback'});
+const frame = (page: Page) => page.getByRole('slider', {name:'Frame', exact:true});
+async function pauseClock(page: Page) {
+  await page.clock.install({time: new Date('2026-01-01T00:00:00Z')});
+  await page.clock.pauseAt(new Date('2026-01-01T00:00:10Z'));
+}
+
+test('4D offline playback keeps all views, the scaled signal and the time offset in sync', async ({page,context}) => {
+  await ready(page);
+  const requests: string[] = [];
+  context.on('request', req => { if (!req.url().startsWith('blob:')) requests.push(req.url()); });
+  await context.setOffline(true);
+  await picker(page).setInputFiles('tests/fixtures/timed.nii.gz');
+  await expect(timeline(page)).toContainText('Time -0.125 s');
+  await expect(timeline(page)).toContainText('0.25 s per frame');
+  await expect(timeline(page)).not.toContainText('Preview');
+  await expect(page.locator('#inspect pre')).toHaveCount(0);
+  await expect(output(page)).toHaveText(['4, 4, 3','0, 0, 0 mm','0']);
+  const pixels = () => page.locator('#viewer canvas').evaluateAll(elements =>
+    elements.map(c => (c as HTMLCanvasElement).getContext('2d')!.getImageData(0,0,1,1).data[0]));
+  expect(await pixels()).toEqual([0,0,0]);
+  await button(page,'Axial view').press('ArrowRight');
+  await button(page,'Next frame').click();
+  await expect(output(page)).toHaveText(['4, 3, 3','2, 0, 0 mm','50']);
+  await expect(timeline(page)).toContainText('Time 0.125 s');
+  expect(await pixels()).toEqual([128,128,128]);
+  await page.getByRole('spinbutton',{name:'White'}).fill('200');
+  await button(page,'Apply').click();
+  await expect.poll(pixels).toEqual([64,64,64]);
+  await button(page,'Show binary mask').click();
+  expect(await pixels()).toEqual([255,255,255]);
+  await button(page,'Show binary mask').click();
+  await frame(page).fill('2');
+  await expect(button(page,'Next frame')).toBeDisabled();
+  expect(await pixels()).toEqual([128,128,128]);
+  await expect(output(page).last()).toHaveText('100');
+  await pauseClock(page);
+  await button(page,'Play').click();
+  await page.clock.runFor(249);
+  await expect(frame(page)).toHaveValue('2');
+  await page.clock.runFor(1);
+  await expect(frame(page)).toHaveValue('0');
+  await expect(button(page,'Previous frame')).toBeDisabled();
+  await page.clock.runFor(250);
+  await expect(frame(page)).toHaveValue('1');
+  await button(page,'Pause').click();
+  await page.clock.runFor(500);
+  await expect(frame(page)).toHaveValue('1');
+  await button(page,'Play').click();
+  await frame(page).press('ArrowRight');
+  await expect(button(page,'Play')).toBeVisible();
+  await expect(frame(page)).toHaveValue('2');
+  await button(page,'Play').click();
+  await button(page,'Reset viewer').click();
+  await page.clock.runFor(250);
+  await expect(frame(page)).toHaveValue('0');
+  await expect(button(page,'Play')).toBeVisible();
+  await expect(output(page)).toHaveText(['4, 4, 3','0, 0, 0 mm','0']);
+  await button(page,'Play').click();
+  await button(page,'Close file').click();
+  await page.clock.runFor(500);
+  await expect(timeline(page)).toHaveCount(0);
+  await expect(output(page).last()).toHaveText('97.69');
+  expect(requests).toEqual([]);
+});
+
+test('unknown units use a labelled preview rate without invented timestamps', async ({page}) => {
+  await ready(page);
+  await picker(page).setInputFiles('tests/fixtures/untimed.nii');
+  await expect(timeline(page)).toContainText('Timing unavailable');
+  await expect(timeline(page)).toContainText('Preview · 2 fps');
+  await expect(timeline(page)).not.toContainText('Time ');
+  await pauseClock(page);
+  await button(page,'Play').click();
+  await page.clock.runFor(499);
+  await expect(frame(page)).toHaveValue('0');
+  await page.clock.runFor(1);
+  await expect(frame(page)).toHaveValue('1');
+  await button(page,'Previous frame').click();
+  await expect(frame(page)).toHaveValue('0');
+  await expect(button(page,'Play')).toBeVisible();
+});
+
+test('the offline 4D demo matches the CLI moving marker on a narrow screen', async ({page,context}) => {
+  await page.setViewportSize({width:320,height:720});
+  await ready(page);
+  await context.setOffline(true);
+  await button(page,'Try 4D demo').click();
+  await expect(frame(page)).toHaveValue('0');
+  await expect(timeline(page)).toContainText('Frame 0 / 15');
+  const example = page.locator('#inspect pre');
+  await expect(example).toContainText('mri fake --moving --frames 16 --seed 42');
+  await page.getByRole('slider',{name:'Sagittal slice'}).fill('16');
+  await expect(output(page)).toHaveText(['16, 32, 16','16, 32, 16 mm','200']);
+  await frame(page).fill('8');
+  await expect(output(page).last()).not.toHaveText('200');
+  await page.getByRole('slider',{name:'Sagittal slice'}).fill('47');
+  await expect(output(page)).toHaveText(['47, 32, 16','47, 32, 16 mm','200']);
+  await expect(example).toContainText('--voxel 47 32 16');
+  await expect(example).toContainText('--frame 8 --slice 16');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  await button(page,'Close demo').click();
+  await expect(output(page).last()).toHaveText('97.69');
+  await expect(example).not.toContainText('--moving');
+});

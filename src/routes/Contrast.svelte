@@ -93,4 +93,10 @@
   button:hover:enabled { background:#384c57 }
   :disabled { opacity:.6; cursor:default }
   span { display:block; margin-top:8px; color:#ffbc9d }
+  @container (max-width:450px) {
+    .row { display:grid; grid-template-columns:1fr auto }
+    label { display:grid; grid-template-columns:40px minmax(0,1fr) }
+    button { grid-column:2 }
+    button:first-of-type { grid-row:1 }
+  }
 </style>

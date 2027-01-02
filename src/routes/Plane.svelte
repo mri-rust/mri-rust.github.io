@@ -2,10 +2,11 @@
   import { RangeInput } from '@lilydesignsystem/svelte-headless';
   import { clamp, crop, paint, type Plane, type Point, type Preview } from '../lib/phantom';
 
-  let { plane, volume, point = $bindable(), mask, zoom, contrast, onerror }: {
+  let { plane, volume, point = $bindable(), frame, mask, zoom, contrast, onerror }: {
     plane: Plane;
     volume: Preview;
     point: Point;
+    frame: number;
     mask: boolean;
     zoom: number;
     contrast?: Uint8Array;
@@ -27,7 +28,7 @@
   let canvas: HTMLCanvasElement;
 
   $effect(() => {
-    try { paint(canvas, volume, plane, slice, mask, contrast); }
+    try { paint(canvas, volume, plane, slice, frame, mask, contrast); }
     catch { onerror(); }
   });
 

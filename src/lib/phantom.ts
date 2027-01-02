@@ -3,6 +3,10 @@ import { run } from './wasi';
 export type Point = [number, number, number];
 export type Preview = {
   shape: Point;
+  frames: number;
+  series: boolean;
+  interval?: number | null;
+  offset?: number | null;
   spacing: Point;
   // Source axes for right, anterior and superior, and their display signs.
   axes: Point;
@@ -18,7 +22,7 @@ export const centre = (shape: Point = [128,128,41]): Point =>
 
 export function phantom(bytes: Uint8Array): Preview {
   if (bytes.length !== 128 * 128 * 41 * 4) throw Error();
-  return {shape: [128,128,41], spacing: [1,1,1], axes: [0,1,2], reverse: [false,false,false], bytes};
+  return {shape: [128,128,41], frames: 1, series: false, spacing: [1,1,1], axes: [0,1,2], reverse: [false,false,false], bytes};
 }
 
 // Only the Rust decoder writes this display buffer. It contains no source text.
@@ -27,7 +31,8 @@ export function localPreview(data: Uint8Array): Preview {
   const info = JSON.parse(new TextDecoder().decode(data.subarray(4, 4 + length)));
   const bytes = data.subarray(4 + length);
   const [x,y,z] = info.shape;
-  if (bytes.length !== x*y*z*6 || info.world.length !== 96 || info.range.length !== 2) throw Error();
+  if (!Number.isInteger(info.frames) || info.frames < 1 || bytes.length !== x*y*z*info.frames*6 ||
+      info.world.length !== 96 || info.range.length !== 2) throw Error();
   return {...info, bytes};
 }
 
@@ -60,8 +65,8 @@ export function coordinates({world}: Preview, point: Point, decoder?: WebAssembl
   return [0,8,16].map(offset => Number(ras.getFloat64(offset, true).toFixed(3))).join(', ');
 }
 
-export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point) {
-  const index = x + shape[0] * (y + shape[1] * z);
+export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point, time: number) {
+  const index = x + shape[0] * (y + shape[1] * (z + shape[2] * time));
   if (world) {
     const value = new DataView(bytes.buffer, bytes.byteOffset).getFloat32(6 * index + 2, true);
     return String(Number(value.toPrecision(7)));
@@ -70,7 +75,7 @@ export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point) {
   return ((bytes[start + 2] + 256 * bytes[start + 3]) / 100).toFixed(2);
 }
 
-export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, mask: boolean, contrast?: Uint8Array) {
+export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, time: number, mask: boolean, contrast?: Uint8Array) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw Error();
   const { across, up, normal, flipX, flipY } = plane;
@@ -79,7 +84,7 @@ export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, 
   const { shape, bytes } = volume;
   const stride = [1,shape[0],shape[0]*shape[1]];
   const step = volume.world ? 6 : 4;
-  const first = slice * stride[normal] + (flipX ? (width-1)*stride[across] : 0);
+  const first = time * stride[2] * shape[2] + slice * stride[normal] + (flipX ? (width-1)*stride[across] : 0);
   const dx = flipX ? -stride[across] : stride[across];
   let pixel = 0;
   for (let row = 0; row < height; ++row) {
