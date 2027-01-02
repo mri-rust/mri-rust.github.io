@@ -35,8 +35,10 @@ indices and scaled samples as `mri roi`. The box stays fixed as you inspect
 other voxels. **Clear region** returns the graph to the selected voxel.
 
 The [FLAIR panel](https://mri-rust.github.io/#flair) runs the Rust model
-on a synthetic central slice with a fixed 0–0.5 window. Its only input is
-the inversion time. **Null fluid** asks Rust to compute the finite-TR null.
+on a synthetic central slice with a fixed 0–0.5 window. Its inputs are
+the inversion time and inversion factor. The graph shows the 351 signed
+fluid samples from the same Rust sweep used by the CLI. **Null fluid**
+asks Rust to compute the finite-TR null at the selected factor.
 The panel has no access to selected file bytes.
 
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
