@@ -279,3 +279,92 @@ test('the offline 4D demo matches the CLI moving marker on a narrow screen', asy
   await expect(output(page).last()).toHaveText('97.69');
   await expect(example).not.toContainText('--moving');
 });
+
+const signal = (page: Page) => page.getByRole('group',{name:'Voxel signal', exact:true});
+const plot = (page: Page) => page.getByRole('slider',{name:'Signal frame', exact:true});
+
+test('the signal graph seeks, pauses playback and retains full-range statistics offline', async ({page,context}) => {
+  await ready(page);
+  const requests: string[] = [];
+  context.on('request', req => { if (!req.url().startsWith('blob:')) requests.push(req.url()); });
+  await context.setOffline(true);
+  await picker(page).setInputFiles('tests/fixtures/timed.nii.gz');
+  await expect(signal(page).locator('.stats b')).toHaveText(['50','40.82483','1.224745']);
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 0, intensity 0');
+  const points = plot(page).locator('polyline');
+  await expect(points).toHaveAttribute('points','0,90 500,50 1000,10');
+  await pauseClock(page);
+  await button(page,'Play').click();
+  await page.clock.runFor(250);
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 1, intensity 50');
+  const box = (await plot(page).boundingBox())!;
+  await plot(page).click({position:{x:box.width - 2, y:box.height / 2}});
+  await expect(frame(page)).toHaveValue('2');
+  await expect(button(page,'Play')).toBeVisible();
+  await expect(output(page).last()).toHaveText('100');
+  await expect(timeline(page)).toContainText('Time 0.375 s');
+  await plot(page).press('Home');
+  await plot(page).press('ArrowRight');
+  await expect(frame(page)).toHaveValue('1');
+  await page.getByRole('spinbutton',{name:'White'}).fill('30');
+  await button(page,'Apply').click();
+  await expect(button(page,'Apply')).toBeEnabled();
+  await button(page,'Show binary mask').click();
+  await expect(points).toHaveAttribute('points','0,90 500,50 1000,10');
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 1, intensity 50');
+  await button(page,'Close file').click();
+  await expect(signal(page)).toHaveCount(0);
+  expect(requests).toEqual([]);
+});
+
+test('a long trace preserves spikes, signed values and individual frame selection', async ({page}) => {
+  await ready(page);
+  await picker(page).setInputFiles('tests/fixtures/signal.nii.gz');
+  await expect(plot(page)).toHaveAttribute('aria-valuemax','32766');
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 0, intensity -12');
+  const line = plot(page).locator('polyline');
+  const vertices = await line.evaluate(node => Array.from((node as SVGPolylineElement).points, p => [p.x,p.y]));
+  expect(vertices.length).toBeLessThanOrEqual(2050);
+  const extrema = vertices.filter(([,y]) => y === 10 || y === 90);
+  expect(extrema.map(([,y]) => y)).toEqual([10,90]);
+  expect(extrema.map(([x]) => Math.round(x * 32766 / 1000))).toEqual([1000,1001]);
+  await expect(signal(page).locator('.stats b')).toHaveText(['0.0005188147','0.6389412','0.0008119913']);
+  await button(page,'Play').click();
+  await button(page,'Max 80, jump to frame 1000').click();
+  await expect(button(page,'Play')).toBeVisible();
+  await expect(frame(page)).toHaveValue('1000');
+  await expect(output(page).last()).toHaveText('80');
+  await button(page,'Min -80, jump to frame 1001').click();
+  await expect(output(page).last()).toHaveText('-80');
+  await plot(page).press('ArrowRight');
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 1002, intensity 17');
+  await expect(output(page).last()).toHaveText('17');
+  await plot(page).press('End');
+  await expect(frame(page)).toHaveValue('32766');
+  await expect(output(page).last()).toHaveText('12');
+  await button(page,'Axial view').press('ArrowLeft');
+  await expect(signal(page).locator('.stats b')).toHaveText(['-9.5','0','undefined']);
+  await expect(signal(page).getByRole('button')).toHaveCount(0);
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 32766, intensity -9.5');
+  expect(await line.evaluate(node => Array.from((node as SVGPolylineElement).points).every(p => p.y === 50))).toBe(true);
+  await expect(timeline(page)).toContainText('Timing unavailable');
+  await button(page,'Reset viewer').click();
+  await expect(plot(page)).toHaveAttribute('aria-valuetext','Frame 0, intensity -12');
+});
+
+test('tap a signal peak on a small display and preserve the selected voxel', async ({browser}) => {
+  const page = await browser.newPage({viewport:{width:320,height:720}, hasTouch:true});
+  try {
+    await ready(page);
+    await button(page,'Try 4D demo').click();
+    await page.getByRole('slider',{name:'Sagittal slice'}).fill('47');
+    await expect(signal(page).locator('.stats b')).toHaveText(['104.8238','24.57438','4.265574']);
+    const bounds = (await plot(page).boundingBox())!;
+    await plot(page).tap({position:{x:bounds.width * 8/15, y:20}});
+    await expect(output(page)).toHaveText(['47, 32, 16','47, 32, 16 mm','200']);
+    await expect(frame(page)).toHaveValue('8');
+    await expect(page.locator('#inspect pre')).toContainText('--frame 8 --slice 16');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+    expect(await page.pageErrors()).toEqual([]);
+  } finally { await page.close(); }
+});

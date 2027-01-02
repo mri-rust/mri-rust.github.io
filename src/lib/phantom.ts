@@ -65,14 +65,45 @@ export function coordinates({world}: Preview, point: Point, decoder?: WebAssembl
   return [0,8,16].map(offset => Number(ras.getFloat64(offset, true).toFixed(3))).join(', ');
 }
 
-export function intensity({bytes,shape,world}: Preview, [x, y, z]: Point, time: number) {
-  const index = x + shape[0] * (y + shape[1] * (z + shape[2] * time));
+function sampleIndex(shape: Point, [x,y,z]: Point, time: number) {
+  return x + shape[0] * (y + shape[1] * (z + shape[2] * time));
+}
+
+export function intensity({bytes,shape,world}: Preview, point: Point, time: number) {
+  const index = sampleIndex(shape, point, time);
   if (world) {
     const value = new DataView(bytes.buffer, bytes.byteOffset).getFloat32(6 * index + 2, true);
     return String(Number(value.toPrecision(7)));
   }
   const start = 4 * index;
   return ((bytes[start + 2] + 256 * bytes[start + 3]) / 100).toFixed(2);
+}
+
+type Trace = {
+  minFrame: number; maxFrame: number;
+  min: number; max: number; mean: number; stdDev: number; tsnr: number | null;
+  indices: number[];
+};
+
+// Relay the selected voxel's original four-byte records to Rust. Never copy
+// the full series or use the displayed gray and mask bytes for the signal.
+export function signalTrace({bytes,shape,frames}: Preview, point: Point, decoder: WebAssembly.Module, width: number) {
+  const prefix = new Uint8Array(5);
+  prefix[0] = 4;
+  const header = new DataView(prefix.buffer);
+  header.setUint16(1, frames, true);
+  header.setUint16(3, Math.min(1024, Math.max(1, width)), true);
+  const data = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const packed = new Uint8Array(4 * frames);
+  const samples = new DataView(packed.buffer);
+  const stride = 6 * shape[0] * shape[1] * shape[2];
+  const first = 6 * sampleIndex(shape, point, 0) + 2;
+  for (let i = 0; i < frames; i++) {
+    samples.setUint32(4*i, data.getUint32(first + i*stride, true), true);
+  }
+  const response = run(decoder, prefix, packed);
+  const trace: Trace = JSON.parse(new TextDecoder().decode(response));
+  return {...trace, valueAt: (i: number) => samples.getFloat32(4*i, true)};
 }
 
 export function paint(canvas: HTMLCanvasElement, volume: Preview, plane: Plane, slice: number, time: number, mask: boolean, contrast?: Uint8Array) {

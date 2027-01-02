@@ -24,6 +24,11 @@ The 8,388,608-sample limit and intensity range cover the complete series.
 Rust computes RAS coordinates from the full transform for anatomical
 and native views. Contrast changes run in a separate disposable worker
 and preserve the original scaled values and mask.
+The signal graph sends only one voxel's scaled intensities to Rust in
+memory. Rust computes the same statistics as `mri series-info --voxel`
+and selects representative frames. Playback moves the marker over the
+existing trace. Drag the graph or use its arrow keys to pause and seek.
+
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
 that includes the WASI preview 1 target.
 
@@ -39,6 +44,9 @@ The tilted landmark at voxel (4, 2, 3) maps to RAS (14, 20, 13) mm.
 The timed and untimed series contain three constant frames of intensity
 0, 50 and 100. Only the timed series specifies a 250 ms interval and
 a −125 ms offset.
+The long series in `signal.nii.gz` has 32,767 frames. At voxel (1, 1, 1),
+the values at frames 1000, 1001 and 1002 are 80, −80 and 17. Other voxels
+have constant intensity −9.5.
 Keep real scans out of the repository and tests.
 
 The Playwright suite starts its own preview server. Stop any existing

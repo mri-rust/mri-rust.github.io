@@ -74,6 +74,7 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
         <p class="eyebrow">Development branch</p>
         <h2>Recreate the 4D demo</h2>
         <p>Use the <a href={repo + '/blob/main/INSTALL.md#directly-from-github'}>GitHub build</a> to move a bright sphere through a fixed phantom. Each of the 16 frames lasts 250 ms. Pause to export the current slice with a fixed grayscale window.</p>
+        <p>Move the crosshair to choose a voxel. Select <strong>Max</strong> on its signal graph to jump to the first frame with the highest intensity. Compare the graph with the signal reported by <code>series-info</code>.</p>
       </div>
       <pre><code>mri fake --moving --frames 16 --seed 42 \
   --shape 64,64,32 -o moving.nii.gz
@@ -108,6 +109,7 @@ mri snapshot {source} sagittal.png \
       <div>
         <p>Set Black and White, then choose Apply to adjust contrast in all three views. Auto restores the full image range. The intensity readout and the mask at normalized intensity 0.5 stay unchanged.</p>
         <p>In 4D, all frames share one window. Drag the frame slider to pause and inspect a sample. A labelled preview rate is used when the recorded interval is missing or outside the playback range.</p>
+        <p>Drag on the signal graph or focus it and use the arrow keys. Max and Min jump to the first frame at each extreme. The graph shows the selected voxel’s intensity across frames, with its mean, population standard deviation (SD) and temporal signal-to-noise ratio (tSNR).</p>
         <p>Tilted scans use native slices. The letter I, J or K identifies the fixed voxel axis. Indices increase to the right and down. RAS shows the selected voxel centre in millimetres.</p>
         <p>Close the file to return to the synthetic example. Local images are held in memory. This viewer has no clinical validation.</p>
       </div>

@@ -150,8 +150,8 @@
           <Plane {plane} {volume} {frame} bind:point {mask} {zoom} {contrast} onerror={() => { closeLocal(); failed = true; }} />
         {/each}
       </div>
-      {#if volume.series}
-        <Playback {volume} bind:frame bind:playing />
+      {#if volume.series && decoder}
+        <Playback {volume} {point} {decoder} bind:frame bind:playing />
       {/if}
       {#if volume.range && decoder}
         <Contrast bind:this={controls} {decoder} bytes={volume.bytes} range={volume.range} {mask} bind:contrast />

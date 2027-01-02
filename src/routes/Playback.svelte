@@ -1,9 +1,10 @@
 <script lang="ts">
   import { RangeInput } from '@lilydesignsystem/svelte-headless';
-  import type { Preview } from '../lib/phantom';
+  import type { Point, Preview } from '../lib/phantom';
+  import SignalPlot from './SignalPlot.svelte';
 
-  let {volume, frame = $bindable(), playing = $bindable()}: {
-    volume: Preview; frame: number; playing: boolean;
+  let {volume, point, decoder, frame = $bindable(), playing = $bindable()}: {
+    volume: Preview; point: Point; decoder: WebAssembly.Module; frame: number; playing: boolean;
   } = $props();
   const {frames, interval, offset} = $derived(volume);
   const recorded = $derived(interval != null && interval >= 1 / 30 && interval <= 60);
@@ -46,6 +47,7 @@
         <svg viewBox="0 0 16 16" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M12 2h2v12h-2zM2 2v12l9-6z"/></svg>
       </button>
     </div>
+    <SignalPlot {volume} {point} {decoder} {frame} {seek} />
   {/if}
 </div>
 
