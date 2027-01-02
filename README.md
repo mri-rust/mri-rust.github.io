@@ -21,6 +21,8 @@ phantom. Rust creates both display layers for this 128 × 128 × 41 volume.
 The 8,388,608-sample limit and intensity range cover the complete series.
 **Try 4D demo** generates the same moving sphere in WebAssembly as
 `mri fake --moving --frames 16 --seed 42 --shape 64,64,32`.
+The demo includes a CLI example for mapping standard deviation over
+all frames with `mri temporal` and previewing the selected slice.
 Rust computes RAS coordinates from the full transform for anatomical
 and native views. Contrast changes run in a separate disposable worker
 and preserve the original scaled values and mask.

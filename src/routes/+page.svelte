@@ -84,6 +84,7 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
         <h2>Recreate the 4D demo</h2>
         <p>Use the <a href={repo + '/blob/main/INSTALL.md#directly-from-github'}>GitHub build</a> to move a bright sphere through a fixed phantom. Each of the 16 frames lasts 250 ms. Pause to export the current slice with a fixed grayscale window.</p>
         <p>Move the crosshair to choose a voxel. Select <strong>Max</strong> to jump to its highest intensity. Use <strong>Start region</strong>, move to the opposite corner and select <strong>Measure</strong> to graph the average signal and generate a command to save the region as a mask.</p>
+        <p>To see the path of the moving sphere, run <code>mri temporal</code> below. The resulting 3D map shows the standard deviation of each voxel over all 16 frames. The background stays constant and appears black.</p>
       </div>
       <pre><code>mri fake --moving --frames 16 --seed 42 \
   --shape 64,64,32 -o moving.nii.gz
@@ -91,7 +92,11 @@ mri series-info moving.nii.gz --voxel {point.join(' ')}{boxCommand}
 mri preview moving.nii.gz \
   --frame {frame} --slice {point[2]} --window 0 200
 mri snapshot moving.nii.gz frame.png \
-  --frame {frame} --slice {point[2]} --window 0 200</code></pre>
+  --frame {frame} --slice {point[2]} --window 0 200
+
+<span># Show where intensities change across frames</span>
+mri temporal moving.nii.gz sd.nii.gz --stat std-dev
+mri preview sd.nii.gz --slice {point[2]}</code></pre>
     </section>
   {:else if !local}
   <section id="inspect">
