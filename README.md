@@ -42,7 +42,10 @@ asks Rust to compute the finite-TR null at the selected factor.
 The panel has no access to selected file bytes.
 The comparison table uses eight bundled synthetic readings. Each checked
 delay stays out of calibration. Rust recomputes the scale and both error
-summaries when the inversion factor or holdout selection changes. Open
+summaries when the inversion factor or holdout selection changes.
+Select **Test each delay in turn** to predict each row using the other
+seven. The first column shows the scale for each fit. Clear the option
+to restore the previous holdouts. Open
 **Reproduce in the CLI** to download the table and copy the matching command.
 
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain

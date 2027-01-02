@@ -180,6 +180,34 @@ test('partial inversion holds the exact TI until the user recalculates the fluid
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
 
+test('each synthetic delay can be tested offline without losing the manual split', async ({page,context}) => {
+  await page.setViewportSize({width:375,height:820});
+  await page.goto('/#flair');
+  const section = page.locator('#flair');
+  const table = section.getByRole('group',{name:'Phantom comparison'});
+  const toggle = table.getByRole('checkbox',{name:'Test each delay in turn'});
+  const manual = table.getByRole('checkbox',{name:'Hold out 500 ms',exact:true});
+  await expect(manual).toBeVisible();
+  await context.setOffline(true);
+  await manual.check();
+  await toggle.check();
+  await expect(manual).toHaveCount(0);
+  await section.getByRole('slider',{name:'Inversion factor'}).fill('80');
+  await expect(table.locator('.metrics b')).toHaveText(['-0.04','0.18','0.23']);
+  await expect(table.locator('tbody tr').first().locator('td')).toHaveText(['1000.70','480','479.92','0.08']);
+  await table.locator('summary').click();
+  await expect(table.locator('code')).toContainText('--leave-one-ti-out');
+  await expect(table.locator('code')).not.toContainText('--hold-out-ms');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  await toggle.uncheck();
+  await expect(manual).toBeChecked();
+  await expect(table.locator('code')).toContainText('--hold-out-ms 500,1500,2000,3000');
+  await toggle.check();
+  await section.getByRole('button',{name:'Reset model'}).click();
+  await expect(toggle).not.toBeChecked();
+  await expect(manual).not.toBeChecked();
+});
+
 test('synthetic held-out measurements use the CLI scale fit and stay offline', async ({page,context}) => {
   await page.setViewportSize({width:375,height:820});
   await page.goto('/#flair');

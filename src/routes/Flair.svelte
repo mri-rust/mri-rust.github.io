@@ -8,6 +8,7 @@
   // Reserve 1500, 2000 and 3000 ms in the eight-row synthetic table.
   const initialHoldouts = 0b00101100;
   let reserved = $state(initialHoldouts);
+  let testEach = $state(false);
   let reference = $state<HTMLCanvasElement>();
   let selected = $state<HTMLCanvasElement>();
 
@@ -80,7 +81,7 @@
       <div class="controls">
         <div class="row">
           <label for="factor">Inversion factor <b>{(percent/100).toFixed(2)}</b></label>
-          <button class="reset" onclick={() => { percent = 100; ti = 0; reserved = initialHoldouts; }}>Reset model</button>
+          <button class="reset" onclick={() => { percent = 100; ti = 0; reserved = initialHoldouts; testEach = false; }}>Reset model</button>
         </div>
         <input id="factor" type="range" min="50" max="100" step="1" value={percent}
           aria-label="Inversion factor" aria-valuetext={(percent/100).toFixed(2)}
@@ -129,7 +130,7 @@ mri fake --flair{ti ? ' --ti-ms '+ti : ''}{percent === 100 ? '' : ' \\\n  --inve
     {/if}
   </div>
   {#if decoder}
-    <FlairComparison {decoder} {percent} bind:reserved />
+    <FlairComparison {decoder} {percent} bind:reserved bind:testEach />
   {/if}
 </section>
 
