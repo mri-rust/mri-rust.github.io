@@ -160,12 +160,13 @@ mri batch scan.nii.gz smooth.nii.gz \
     <div>
       <p class="eyebrow">Installation</p>
       <h2>Package channels</h2>
-      <p>Install with Cargo or Homebrew. See the <a href={repo + '/blob/main/INSTALL.md'}>installation guide</a> for other channels and development builds.</p>
+      <p>Install with Cargo, Homebrew or Chocolatey. See the <a href={repo + '/blob/main/INSTALL.md'}>installation guide</a> for other channels and development builds.</p>
     </div>
     <dl>
       <div><dt><strong>Cargo</strong></dt><dd><code>cargo install mri</code> installs the <a href="https://crates.io/crates/mri">published crate</a>.</dd></div>
       <div><dt><strong>Homebrew</strong></dt><dd><code>brew install mri-rust/tap/mri</code> installs from the <a href="https://github.com/mri-rust/homebrew-tap">public tap</a>.</dd></div>
-      <div><dt><strong>Chocolatey</strong></dt><dd><code>choco install mri</code> from a feed with the Windows x64 package.</dd></div>
+      <div><dt><strong>Chocolatey</strong></dt><dd><code>choco install mri</code> installs the latest <a href="https://community.chocolatey.org/packages/mri">approved Windows x64 release</a>.</dd></div>
+      <div><dt><strong>WinGet</strong></dt><dd>Once <a href="https://github.com/microsoft/winget-pkgs/pull/524769">Microsoft publishes the package</a>, run <code>winget install --id mri-rust.mri --exact</code> on Windows x64.</dd></div>
       <div><dt><strong>Scoop</strong></dt><dd><code>scoop install mri</code> after adding the project bucket.</dd></div>
       <div><dt><strong>APT</strong></dt><dd><code>sudo apt install mri</code> after configuring the signed Debian repository.</dd></div>
     </dl>
