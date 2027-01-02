@@ -179,3 +179,35 @@ test('partial inversion holds the exact TI until the user recalculates the fluid
   await expect(code).not.toContainText('--inversion-factor');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
 });
+
+test('synthetic held-out measurements use the CLI scale fit and stay offline', async ({page,context}) => {
+  await page.setViewportSize({width:375,height:820});
+  await page.goto('/#flair');
+  const section = page.locator('#flair');
+  const table = section.getByRole('group',{name:'Phantom comparison'});
+  const metrics = table.locator('.metrics b');
+  const check = (ti:number) => table.getByRole('checkbox',{name:'Hold out '+ti+' ms',exact:true});
+  await expect(table.locator('tbody tr')).toHaveCount(8);
+  await expect(metrics.last()).toHaveText('82.62');
+  await context.setOffline(true);
+  await section.getByRole('slider',{name:'Inversion factor'}).fill('80');
+  await expect(metrics).toHaveText(['1000.80','0.14','0.29']);
+  await expect(table.locator('tbody tr').nth(3).locator('td').last()).toHaveText('-0.08');
+  await table.locator('summary').click();
+  await expect(table.locator('code')).toContainText('--hold-out-ms 1500,2000,3000');
+  await expect(table.locator('code')).toContainText('--inversion-factor 0.8');
+  const href = await table.locator('a[download]').getAttribute('href');
+  expect(decodeURIComponent(href!.split(',')[1])).toBe('500\t480\n1000\t302\n1500\t145\n2000\t7\n2500\t115\n3000\t223\n3500\t318\n4000\t402\n');
+  await check(500).check();
+  await expect(metrics.last()).toHaveText('0.25');
+  await expect(table.locator('code')).toContainText('--hold-out-ms 500,1500,2000,3000');
+  for (const t of [1000,2500,3500]) await check(t).check();
+  await expect(check(4000)).toBeDisabled();
+  for (const t of [500,1000,1500,2000,2500,3000]) await check(t).uncheck();
+  await expect(check(3500)).toBeDisabled();
+  await expect(table.locator('code')).toContainText('--hold-out-ms 3500');
+  await section.getByRole('button',{name:'Reset model'}).click();
+  await expect(table.locator('code')).toContainText('--hold-out-ms 1500,2000,3000');
+  await expect(metrics.last()).toHaveText('82.62');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+});

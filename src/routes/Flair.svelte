@@ -1,9 +1,13 @@
 <script lang="ts">
   import { run } from '../lib/wasi';
+  import FlairComparison from './FlairComparison.svelte';
 
   let { decoder }: { decoder?: WebAssembly.Module } = $props();
   let ti = $state(0);
   let percent = $state(100);
+  // Reserve 1500, 2000 and 3000 ms in the eight-row synthetic table.
+  const initialHoldouts = 0b00101100;
+  let reserved = $state(initialHoldouts);
   let reference = $state<HTMLCanvasElement>();
   let selected = $state<HTMLCanvasElement>();
 
@@ -76,7 +80,7 @@
       <div class="controls">
         <div class="row">
           <label for="factor">Inversion factor <b>{(percent/100).toFixed(2)}</b></label>
-          <button class="reset" onclick={() => { percent = 100; ti = 0; }}>Reset model</button>
+          <button class="reset" onclick={() => { percent = 100; ti = 0; reserved = initialHoldouts; }}>Reset model</button>
         </div>
         <input id="factor" type="range" min="50" max="100" step="1" value={percent}
           aria-label="Inversion factor" aria-valuetext={(percent/100).toFixed(2)}
@@ -124,9 +128,16 @@ mri fake --flair{ti ? ' --ti-ms '+ti : ''}{percent === 100 ? '' : ' \\\n  --inve
       <p>Reload the page if the Rust simulation does not appear.</p>
     {/if}
   </div>
+  {#if decoder}
+    <FlairComparison {decoder} {percent} bind:reserved />
+  {/if}
 </section>
 
 <style>
+  @media(min-width:851px) {
+    #flair { grid-template-rows:auto 1fr; row-gap:8px; align-items:start }
+    .experiment { grid-area:1 / 2 / 3 / 3 }
+  }
   .experiment { min-width:0; background:#17252d; color:#f5f8f9; border-radius:12px; overflow:hidden; align-self:start }
   .pair,.values { display:grid; grid-template-columns:1fr 1fr; gap:1px; background:#354650 }
   figure { margin:0; background:#030609; padding:8px }

@@ -40,6 +40,10 @@ the inversion time and inversion factor. The graph shows the 351 signed
 fluid samples from the same Rust sweep used by the CLI. **Null fluid**
 asks Rust to compute the finite-TR null at the selected factor.
 The panel has no access to selected file bytes.
+The comparison table uses eight bundled synthetic readings. Each checked
+delay stays out of calibration. Rust recomputes the scale and both error
+summaries when the inversion factor or holdout selection changes. Open
+**Reproduce in the CLI** to download the table and copy the matching command.
 
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
 that includes the WASI preview 1 target.
