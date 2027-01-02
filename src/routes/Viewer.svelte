@@ -8,9 +8,10 @@
   import Playback from './Playback.svelte';
   import RegionTool from './RegionTool.svelte';
 
-  let { point = $bindable(), mask = $bindable(), local = $bindable(), demo = $bindable(), frame = $bindable(), region = $bindable() }: {
+  let { point = $bindable(), mask = $bindable(), local = $bindable(), demo = $bindable(), frame = $bindable(), region = $bindable(), decoder = $bindable() }: {
     point: Point; mask: boolean; local: boolean; demo: boolean; frame: number;
     region?: Region;
+    decoder?: WebAssembly.Module;
   } = $props();
   let selector: RegionTool | undefined = $state();
   let playing = $state(false);
@@ -19,7 +20,6 @@
   let selected = $state.raw<Preview>();
   const volume = $derived(selected ?? sample);
   let failed = $state(false);
-  let decoder = $state.raw<WebAssembly.Module>();
   let worker = $state.raw<Worker>();
   let contrast = $state.raw<Uint8Array>();
   let controls: Contrast | undefined = $state();

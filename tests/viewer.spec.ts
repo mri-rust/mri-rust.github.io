@@ -27,6 +27,8 @@ test('all three planes show the same voxel with upward Y or Z', async ({ page })
   await selection(page,[32,96,20],'67.85');
   const example = page.locator('#inspect pre');
   await expect(example).toContainText('mri coords scan.nii.gz --voxel 32 96 20');
+  await expect(example).toContainText('mri batch scan.nii.gz smooth.nii.gz');
+  await expect(example).toContainText('--world-mm 32 96 20 --pixel-mm 0.5');
   await expect(example).toContainText('--plane coronal --slice 96');
   await expect(example).toContainText('--plane sagittal --slice 32');
   expect(await pixel(page,'Axial',32,31)).toBe(173);
@@ -108,4 +110,30 @@ test.describe('small touch screen', () => {
     expect(point[1]).toBe(64);
     expect(point[2]).toBeGreaterThan(28);
   });
+});
+
+test('FLAIR compares the synthetic fluid null with a fixed reference offline', async ({page, context}) => {
+  await page.goto('/#flair');
+  const panel = page.locator('#flair');
+  const slider = panel.getByRole('slider',{name:'Inversion time (TI)'});
+  const fluid = panel.locator('.values b').first();
+  const pixel = (index: number) => panel.locator('canvas').nth(index).evaluate(canvas =>
+    (canvas as HTMLCanvasElement).getContext('2d')!.getImageData(73,63,1,1).data[0]);
+  await expect(slider).toHaveAttribute('aria-valuetext','2371.76 milliseconds');
+  await expect(fluid).toHaveText('0.0000');
+  expect(await pixel(0)).toBe(219);
+  expect(await pixel(1)).toBe(0);
+  await context.setOffline(true);
+  await slider.fill('1000');
+  await expect(fluid).toHaveText('0.4301');
+  await expect(panel.locator('pre')).toContainText('mri fake --flair --ti-ms 1000');
+  expect(await pixel(1)).toBe(219);
+  await slider.press('End');
+  await expect(slider).toHaveValue('4000');
+  expect(await pixel(1)).toBeGreaterThan(0);
+  await panel.getByRole('button',{name:'Null fluid'}).click();
+  await expect(fluid).toHaveText('0.0000');
+  await expect(panel.locator('pre')).not.toContainText('--ti-ms');
+  expect(await pixel(0)).toBe(219);
+  expect(await pixel(1)).toBe(0);
 });

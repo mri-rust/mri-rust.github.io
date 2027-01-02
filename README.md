@@ -34,6 +34,11 @@ choose **Measure**. Rust measures the box locally using the same inclusive
 indices and scaled samples as `mri roi`. The box stays fixed as you inspect
 other voxels. **Clear region** returns the graph to the selected voxel.
 
+The [FLAIR panel](https://mri-rust.github.io/#flair) runs the Rust model
+on a synthetic central slice with a fixed 0–0.5 window. Its only input is
+the inversion time. **Null fluid** asks Rust to compute the finite-TR null.
+The panel has no access to selected file bytes.
+
 Rebuild `static/local.wasm` from the workspace root with a Rust toolchain
 that includes the WASI preview 1 target.
 
