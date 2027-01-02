@@ -23,7 +23,7 @@
     ['mri-core','Store 3D volumes and 4D series with spatial metadata.'],
     ['mri-nifti','Read scaled intensities and write .nii or .nii.gz files.'],
     ['mri-process','Measure regions, normalize values, resample images, and build masks.'],
-    ['mri-render','Render slices, montages, and mask overlays as PNG images.'],
+    ['mri-render','Render slices, montages, and mask overlays as PNG images or plain text.'],
     ['mri-fake','Create a repeatable geometric phantom with seeded noise.'],
     ['mri-flair','Simulate fluid suppression from quantitative relaxation maps.'],
     ['mri-cli','Parse terminal arguments and run the image commands.']
@@ -88,6 +88,8 @@ mri threshold scaled.nii mask.nii.gz --cutoff 0.5</code></pre>
       <pre><code>mri fake --moving --frames 16 --seed 42 \
   --shape 64,64,32 -o moving.nii.gz
 mri series-info moving.nii.gz --voxel {point.join(' ')}{boxCommand}
+mri preview moving.nii.gz \
+  --frame {frame} --slice {point[2]} --window 0 200
 mri snapshot moving.nii.gz frame.png \
   --frame {frame} --slice {point[2]} --window 0 200</code></pre>
     </section>
@@ -106,6 +108,9 @@ mri snapshot moving.nii.gz frame.png \
     </div>
     <pre><code><span># Zero-based voxel indices</span>
 mri coords scan.nii.gz --voxel {point.join(' ')}{boxCommand}
+
+<span># View this slice in the terminal</span>
+mri preview {source} --slice {point[2]} --window 0 {high}
 
 <span># Export the three slices without crosshairs</span>
 mri snapshot {source} axial.png \

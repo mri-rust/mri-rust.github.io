@@ -273,6 +273,7 @@ test('the offline 4D demo matches the CLI moving marker on a narrow screen', asy
   await page.getByRole('slider',{name:'Sagittal slice'}).fill('47');
   await expect(output(page)).toHaveText(['47, 32, 16','47, 32, 16 mm','200']);
   await expect(example).toContainText('--voxel 47 32 16');
+  await expect(example).toContainText(/mri preview moving\.nii\.gz\s+\\\s+--frame 8 --slice 16 --window 0 200/);
   await expect(example).toContainText('--frame 8 --slice 16');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   await button(page,'Close demo').click();

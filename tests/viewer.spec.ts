@@ -28,6 +28,7 @@ test('all three planes show the same voxel with upward Y or Z', async ({ page })
   const example = page.locator('#inspect pre');
   await expect(example).toContainText('mri coords scan.nii.gz --voxel 32 96 20');
   await expect(example).toContainText('mri batch scan.nii.gz smooth.nii.gz');
+  await expect(example).toContainText('mri preview scan.nii.gz --slice 20 --window 0 100');
   await expect(example).toContainText('--world-mm 32 96 20 --pixel-mm 0.5');
   await expect(example).toContainText('--plane coronal --slice 96');
   await expect(example).toContainText('--plane sagittal --slice 32');
@@ -36,6 +37,7 @@ test('all three planes show the same voxel with upward Y or Z', async ({ page })
   expect(await pixel(page,'Sagittal',96,20)).toBe(173);
   await page.getByRole('button',{name:'Show binary mask'}).click();
   await expect(example).toContainText('mri snapshot mask.nii.gz axial.png');
+  await expect(example).toContainText('mri preview mask.nii.gz --slice 20 --window 0 1');
   await expect(example).toContainText('--slice 20 --window 0 1');
   expect(await pixel(page,'Coronal',32,20)).toBe(255);
   expect(await pixel(page,'Axial',0,0)).toBe(0);
